@@ -420,8 +420,10 @@ function renderExportStats(){
 }
 // Una fila de la hoja "Movimientos" del Excel. Los frecuentes se guardan como UN movimiento que se repite cada mes
 // (la app los muestra una vez por mes): las últimas columnas dicen cuáles son y desde/hasta qué mes, para no confundirlos con duplicados.
-function filaMovimientoExcel(m){
+// `ym`: para un frecuente, el mes cuyo monto se muestra (el vigente ese mes, con sus aumentos); sin él, el monto con que se creó.
+function filaMovimientoExcel(m, ym){
   const moneda=m.moneda||"ARS";
+  const monto=(m.frecuente && ym && typeof getGastoFrecMontoEnMes==="function") ? getGastoFrecMontoEnMes(m, ym) : (moneda==="USD" ? (m.importeOrig||0) : (m.importe||0));
   let etiqueta="";
   if(m.esAhorro) etiqueta="Ahorro";
   else if(m.usaAhorro) etiqueta="Retiro de ahorros";
@@ -434,8 +436,8 @@ function filaMovimientoExcel(m){
     Nota: m.nota||"",
     Cuenta: m.cuenta||"",
     Moneda: moneda,
-    ARS: moneda==="ARS" ? (m.importe||0) : 0,
-    USD: moneda==="USD" ? (m.importeOrig||0) : 0,
+    ARS: moneda==="ARS" ? monto : 0,
+    USD: moneda==="USD" ? monto : 0,
     Recuperable: m.recuperable||0,
     Ticker: m.ticker||"",       // los movimientos del fondo de ahorro llevan el ticker y la cantidad de la compra o venta que los acompaña
     Cantidad: m.cantidad>0 ? m.cantidad : "",
@@ -443,6 +445,15 @@ function filaMovimientoExcel(m){
     Desde: m.frecuente ? (m.mesInicio||"") : "",
     Hasta: m.frecuente ? (m.mesFin||"") : ""
   };
+}
+
+// Pura. Los gastos e ingresos frecuentes que están activos en algún mes de desde..hasta pero se crearon ANTES (su fecha cae fuera del rango):
+// la app los cuenta en cada mes, así que un Excel de un solo mes sin ellos daba un balance que no coincidía (faltaba, por ejemplo, el alquiler).
+// Cada uno con el mes (el primero del rango en que está activo) del que se toma su monto.
+function frecuentesFueraDelRango(lista, desde, hasta){
+  return (lista||[]).filter(m=>m && m.frecuente && (m.tipo==="Gasto"||m.tipo==="Ingreso") && m.mesInicio
+      && m.mesInicio<=hasta && (!m.mesFin || m.mesFin>=desde) && !((m.fecha||"").slice(0,7)>=desde && (m.fecha||"").slice(0,7)<=hasta))
+    .map(m=>({m, ym: m.mesInicio>desde ? m.mesInicio : desde}));
 }
 
 function exportarExcel(rangoAbierto){
@@ -492,8 +503,9 @@ function exportarExcel(rangoAbierto){
 
   // ── HOJA 1: GASTOS / INGRESOS ──
   const movsSinInv=inRange.filter(m=>m.tipo==="Gasto"||m.tipo==="Ingreso");
-  if(movsSinInv.length){
-    const rows=movsSinInv.map(filaMovimientoExcel);
+  const frecFuera=frecuentesFueraDelRango(movs, desde, hasta);
+  if(movsSinInv.length || frecFuera.length){
+    const rows=movsSinInv.map(m=>filaMovimientoExcel(m)).concat(frecFuera.map(x=>filaMovimientoExcel(x.m, x.ym)));
     const ws=XLSX.utils.json_to_sheet(rows);
     ws["!cols"]=[{wch:12},{wch:9},{wch:18},{wch:22},{wch:22},{wch:28},{wch:14},{wch:8},{wch:13},{wch:11},{wch:12},{wch:10},{wch:10},{wch:10},{wch:9},{wch:9}];
     XLSX.utils.book_append_sheet(wb,ws,"Movimientos");
@@ -646,6 +658,7 @@ function exportarExcel(rangoAbierto){
     {Concepto:"Rango usado · desde",Valor:desde},
     {Concepto:"Rango usado · hasta",Valor:hasta},
     {Concepto:"En rango · movs (gasto+ing)",Valor:movsSinInv.length},
+    {Concepto:"En rango · frecuentes creados antes (incluidos)",Valor:frecFuera.length},
     {Concepto:"En rango · inversiones",Valor:invs.length},
     {Concepto:"En rango · filas de tarjetas",Valor:tcRows.length}
   ];
