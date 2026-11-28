@@ -12479,6 +12479,17 @@ test("el Excel marca los gastos e ingresos frecuentes (y desde/hasta qué mes) p
   igual(usd.USD, 50); igual(usd.ARS, 0);
   igual(filaMovimientoExcel({...base, usaAhorro:true}).Etiqueta, "Retiro de ahorros");
 });
+test("el Excel de un período incluye los frecuentes creados antes, que la app cuenta en cada mes", ()=>{
+  const f=(o)=>({tipo:"Gasto", cat:"Casa", subcat:"Alquiler", importe:600000, fecha:"2026-05-04", frecuente:true, mesInicio:"2026-05", mesFin:null, cambios:[{desde:"2026-09", monto:700000}], ...o});
+  const lista=[f({id:1}), f({id:2, fecha:"2026-11-02", mesInicio:"2026-11"}), f({id:3, mesFin:"2026-08"}), f({id:4, mesInicio:"2026-12"}), {...f({id:5}), frecuente:false}];
+  const fuera=frecuentesFueraDelRango(lista, "2026-11", "2026-11");
+  igual(fuera.map(x=>x.m.id), [1], "solo el creado antes y todavía activo: no el de noviembre (ya está), ni el terminado, ni el que empieza después, ni uno que no es frecuente");
+  igual(fuera[0].ym, "2026-11");
+  igual(filaMovimientoExcel(fuera[0].m, fuera[0].ym).ARS, 700000, "con el monto vigente en el período (con sus aumentos)");
+  igual(filaMovimientoExcel(fuera[0].m).ARS, 600000, "sin período, el monto con que se creó");
+  igual(frecuentesFueraDelRango(lista, "2026-06", "2026-07").map(x=>x.m.id).sort(), [1,3]);
+  igual(frecuentesFueraDelRango(lista, "2026-06", "2026-07").find(x=>x.m.id===1).ym, "2026-06");
+});
 test("los datos reales de la app siguen intactos", ()=>{
   const ahora=(function(){
     try { return Object.keys(window.__localStorageReal).sort().join(","); } catch(e){ return "(inaccesible)"; }
