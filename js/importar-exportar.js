@@ -418,6 +418,14 @@ function renderExportStats(){
     </div>
     <p class="txt-xs txt-muted" style="margin-top:10px">Para ver ingresos, gastos y balance usá el Dashboard o Movimientos: ahí se calculan siempre con la misma regla.</p>`;
 }
+// Pura. «2026-09: 700000; 2026-11: 780000», ordenado por mes. "" si el frecuente no tiene aumentos.
+function aumentosParaExcel(m){
+  return (Array.isArray(m && m.cambios) ? m.cambios : [])
+    .filter(c=>c && c.desde && typeof c.monto==="number" && isFinite(c.monto))
+    .slice().sort((a,b)=>String(a.desde).localeCompare(String(b.desde)))
+    .map(c=>`${c.desde}: ${Math.round(c.monto*100)/100}`).join("; ");
+}
+
 // Una fila de la hoja "Movimientos" del Excel. Los frecuentes se guardan como UN movimiento que se repite cada mes
 // (la app los muestra una vez por mes): las últimas columnas dicen cuáles son y desde/hasta qué mes, para no confundirlos con duplicados.
 // `ym`: para un frecuente, el mes cuyo monto se muestra (el vigente ese mes, con sus aumentos); sin él, el monto con que se creó.
@@ -443,7 +451,9 @@ function filaMovimientoExcel(m, ym){
     Cantidad: m.cantidad>0 ? m.cantidad : "",
     Frecuente: m.frecuente ? "Sí" : "",
     Desde: m.frecuente ? (m.mesInicio||"") : "",
-    Hasta: m.frecuente ? (m.mesFin||"") : ""
+    Hasta: m.frecuente ? (m.mesFin||"") : "",
+    // Los aumentos cargados al frecuente («desde tal mes, vale tanto»): la app los aplica mes a mes; el monto de arriba es el de cuando se creó.
+    Aumentos: m.frecuente ? aumentosParaExcel(m) : ""
   };
 }
 
@@ -507,7 +517,7 @@ function exportarExcel(rangoAbierto){
   if(movsSinInv.length || frecFuera.length){
     const rows=movsSinInv.map(m=>filaMovimientoExcel(m)).concat(frecFuera.map(x=>filaMovimientoExcel(x.m, x.ym)));
     const ws=XLSX.utils.json_to_sheet(rows);
-    ws["!cols"]=[{wch:12},{wch:9},{wch:18},{wch:22},{wch:22},{wch:28},{wch:14},{wch:8},{wch:13},{wch:11},{wch:12},{wch:10},{wch:10},{wch:10},{wch:9},{wch:9}];
+    ws["!cols"]=[{wch:12},{wch:9},{wch:18},{wch:22},{wch:22},{wch:28},{wch:14},{wch:8},{wch:13},{wch:11},{wch:12},{wch:10},{wch:10},{wch:10},{wch:9},{wch:9},{wch:30}];
     XLSX.utils.book_append_sheet(wb,ws,"Movimientos");
   }
 

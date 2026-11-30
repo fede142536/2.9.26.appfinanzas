@@ -6,6 +6,7 @@
 // que se ve o se usa; las que solo corrigen algo interno no hace falta anotarlas. Hay un test que pide que la versión actual tenga la suya.
 // Cada entrada: {v: número de versión, titulo, texto, ir: nombre de una de las acciones de NOVEDADES_IR (opcional)}.
 const NOVEDADES=[
+  {v:281, titulo:"El Excel trae los aumentos de los frecuentes", texto:"La hoja Movimientos suma la columna Aumentos (mes: monto) de cada gasto o ingreso frecuente, para ver el monto que la app usa en cada mes y no solo el original."},
   {v:280, titulo:"El Excel de un mes trae todos los frecuentes", texto:"Al exportar un período, ahora también salen los gastos e ingresos frecuentes creados antes (el alquiler, el salario…) con el monto de ese período. Antes faltaban y el balance del Excel no coincidía con el de la app."},
   {v:279, titulo:"El Excel marca los frecuentes", texto:"La hoja Movimientos del Excel tiene tres columnas nuevas: Frecuente, Desde y Hasta. Un gasto o ingreso frecuente es un solo movimiento que se repite cada mes: ahora se distingue de un duplicado."},
   {v:278, titulo:"Bonos MEP y posiciones cerradas", texto:"Un bono comprado en pesos y vendido en dólares (compra de dólares MEP) ya no cierra los pesos como una pérdida al completar sus cantidades.", ir:"cartera"},
