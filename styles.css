@@ -2152,7 +2152,7 @@ body.con-tabbar.escribiendo .save-bar{bottom:0;padding-bottom:calc(12px + env(sa
 .regla-ideas{margin-top:12px;padding:10px 12px;background:var(--accent-light);border-radius:var(--radius-sm)}
 .regla-ideas-tit{font-size:12px;font-weight:600;color:var(--accent);margin-bottom:6px}
 .regla-idea{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13px;padding:5px 0}
-.regla-tipo{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.regla-tipo{display:grid;grid-template-columns:1fr 1fr;gap:8px}   /* 2x2: Gasto, Ingreso, Tarjeta, Inversión */
 .regla-tipo button{padding:10px;border-radius:var(--radius-sm);border:1px solid var(--border);background:var(--bg);color:var(--text);font:inherit;font-weight:600}
 .regla-tipo button.active{border-color:var(--accent);background:var(--accent-light);color:var(--accent)}
 .sugerencia-cat.regla{background:var(--success-light);color:var(--success)}

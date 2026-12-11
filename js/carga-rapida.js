@@ -296,12 +296,16 @@ function interpretarCargaRapida(texto, ctx){
       else if(out.tipo==="Gasto" && gas){ porNombre=gas; }
     }
     const tipoCat=out.tipo==="Tarjeta" ? "Gasto" : out.tipo;
-    const sug=nota && ctx.sugerir ? ctx.sugerir(nota, tipoCat) : null;
+    let sug=nota && ctx.sugerir ? ctx.sugerir(nota, tipoCat) : null;
+    // Una regla tuya de TARJETA (si la descripción dice…) manda sobre las de gastos, y puede elegir la tarjeta.
+    const reglaTc=out.tipo==="Tarjeta" && nota && ctx.reglaTarjeta ? ctx.reglaTarjeta(nota) : null;
+    if(reglaTc) sug=reglaTc;
     const catsDe=ctx.cats ? ctx.cats(out.tipo==="Tarjeta"?"Tarjeta":out.tipo) : null;
     if(porNombre){
       out.cat=porNombre.cat;
       if(sug && sug.cat===porNombre.cat && sug.subcat && catsDe && (catsDe[sug.cat]||[]).includes(sug.subcat)) out.subcat=sug.subcat;
     } else if(sug && sug.cat && (!catsDe || catsDe[sug.cat])){ out.cat=sug.cat; out.subcat=(sug.subcat && catsDe && (catsDe[sug.cat]||[]).includes(sug.subcat)) ? sug.subcat : ""; }
+    if(reglaTc && reglaTc.tarjeta && !out.tarjeta && (ctx.tarjetas||[]).includes(reglaTc.tarjeta)) out.tarjeta=reglaTc.tarjeta;
     // Una regla tuya con cuenta la pone si no nombraste ninguna (en tarjeta no: ahí manda la tarjeta).
     if(sug && sug.fuente==="regla" && sug.cuenta && !out.cuenta && out.tipo!=="Tarjeta" && (ctx.cuentas||[]).includes(sug.cuenta)) out.cuenta=sug.cuenta;
   }
@@ -335,7 +339,7 @@ function sugerirParaCargaRapida(texto, tipo){
   return (typeof reglaParaNota==="function" ? reglaParaNota(texto, tipo, reglasVigentes()) : null) || sugerirPorNotaExacta(texto, tipo, recientes) || sugerirPorPalabras(texto, tipo, recientes) || sugerirPorReglas(texto, tipo) || sugerirCategoriaPara(texto, tipo, movs);
 }
 function contextoCargaRapida(){
-  return {hoy:currentYMD(), cuentas:getCuentas(), tarjetas:getTarjetas(), tickers:tickersConocidos(movs), sugerir:sugerirParaCargaRapida, cats:tp=>getCats(tp)};
+  return {hoy:currentYMD(), cuentas:getCuentas(), tarjetas:getTarjetas(), tickers:tickersConocidos(movs), sugerir:sugerirParaCargaRapida, cats:tp=>getCats(tp), reglaTarjeta:t=>typeof reglaParaNota==="function" ? reglaParaNota(t, "Tarjeta", reglasVigentes()) : null};
 }
 function crPonerSelect(id, valor){
   const sel=document.getElementById(id);
