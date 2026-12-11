@@ -920,6 +920,7 @@ function resetForm(t){
     const mepChk=document.getElementById("inv-mep"), catInv=document.getElementById("inv-cat");
     if(mepChk && catInv) mepChk.checked=/^\s*mep\s*$/i.test(catInv.value);
     buildTickerRecientes();
+    if(typeof limpiarAvisoRegla==="function") limpiarAvisoRegla("inv-regla-aviso");
     enfocarCampoDeArriba("inv-ticker");
   } else if(t==="Tarjeta"){
     ["tc-desc","tc-total","tc-nota","tc-mes-fin","tc-frec-dia"].forEach(id=>{const e=document.getElementById(id); if(e) e.value="";});
@@ -940,6 +941,7 @@ function resetForm(t){
     document.getElementById("tc-sim-body").style.display="none";
     document.getElementById("tc-sim-chevron").textContent="▾";
     calcCuota();
+    if(typeof limpiarAvisoRegla==="function") limpiarAvisoRegla("tc-regla-aviso");
     enfocarCampoDeArriba("tc-desc");
   }
   if(typeof ajustarTodosLosMontos==="function") ajustarTodosLosMontos();   // [AAA cargar] el monto vacío vuelve a su tamaño normal

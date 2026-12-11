@@ -11379,7 +11379,9 @@ test("el salario cargado a mano se vuelve frecuente desde el editor: ese mes que
     igual(ingresosFrecPorCobrar("2026-11","2026-11-06",[m]).length,0,"noviembre no queda por cobrar");
     const dic=ingresosFrecPorCobrar("2026-12","2026-11-06",[m]); igual(dic.length,1,"diciembre figura por cobrar"); igual(dic[0].fecha,"2026-12-02"); igual(dic[0].monto,3000000);
     igual(getMesMov("2026-12").filter(x=>x.id===777).length,0,"y entra al balance recién cuando llega su día o lo marcás cobrado");
-    const franja=porCobrarFranjaHTML(dic,"2026-12"); cierto(franja.includes("Por cobrar en diciembre") && franja.includes("Cobrado"), franja);
+    // El título compara contra el mes del reloj real (no el simulado): se prueba con el mes que viene de ESE mes, para que no dependa de cuándo se corra.
+    const otroYM=addMonths(currentYM(),1), mesOtro=mesLbl(otroYM).split(" ")[0].toLowerCase();
+    const franja=porCobrarFranjaHTML(dic,otroYM); cierto(franja.includes("Por cobrar en "+mesOtro) && franja.includes("Cobrado"), franja);
     cierto(porCobrarFranjaHTML(dic,currentYM()).includes("Por cobrar este mes"), "en el mes en curso sigue diciendo 'este mes'");
   } finally { e.cerrar(); window.hoyLocal=antes.hoy; window.showToast=antes.toast; }
 });
@@ -12498,6 +12500,38 @@ test("el Excel lleva los aumentos de cada frecuente, ordenados por mes", ()=>{
   igual(filaMovimientoExcel({...m, frecuente:false}).Aumentos, "", "un movimiento común no lleva aumentos");
   igual(aumentosParaExcel({frecuente:true}), "");
 });
+test("las reglas también valen para tarjetas (miran la descripción) e inversiones (miran el ticker y la nota)", ()=>{
+  const reglas=normalizarReglas([
+    {id:1,texto:"Netflix",tipo:"Tarjeta",cat:"Servicios",subcat:"Streaming",cuenta:"Galicia",tarjeta:"Visa"},
+    {id:2,texto:"Netflix",tipo:"Gasto",cat:"Ocio"},
+    {id:3,texto:"SPY",tipo:"Inversion",cat:"CEDEARs",subcat:"Compra",cuenta:"Balanz",tarjeta:"Visa"},
+    {id:4,texto:"Visa",tipo:"Ingreso",cat:"X",tarjeta:"Mastercard"}]);
+  igual(reglas.length,4, "el mismo texto vale una vez por tipo");
+  const t=reglas.find(r=>r.id===1), i=reglas.find(r=>r.id===3), g=reglas.find(r=>r.id===4);
+  igual(t.subcat,null, "una tarjeta no tiene subcategoría"); igual(t.tarjeta,"Visa"); igual(t.cuenta,"Galicia");
+  igual(i.subcat,"Compra"); igual(i.tarjeta,null, "la tarjeta solo se elige en una regla de Tarjeta"); igual(g.tarjeta,null);
+  const rt=reglaParaNota("Netflix mensual","Tarjeta",reglas);
+  igual(rt.cat,"Servicios"); igual(rt.tarjeta,"Visa"); igual(rt.cuenta,"Galicia");
+  igual(reglaParaNota("Netflix","Gasto",reglas).cat,"Ocio", "la de gastos sigue siendo otra");
+  igual(reglaParaNota("netflix","Inversion",reglas), null, "una regla de tarjeta no toca inversiones");
+  igual(textoParaRegla({ticker:"SPY", nota:"compra del mes"},"Inversion"),"SPY compra del mes");
+  igual(textoParaRegla({desc:"Netflix", nota:"otra cosa"},"Tarjeta"),"Netflix");
+  igual(textoParaRegla({nota:"Sueldo"},"Ingreso"),"Sueldo");
+  igual(reglaParaNota(textoParaRegla({ticker:"spy", nota:""},"Inversion"),"Inversion",reglas).cat,"CEDEARs");
+});
+
+test("una regla de tarjeta o de inversión corrige lo ya cargado de su tipo", ()=>{
+  const antes=reglasCat;
+  try{
+    reglasCat=normalizarReglas([{id:1,texto:"netflix",tipo:"Tarjeta",cat:"Servicios"},{id:2,texto:"spy",tipo:"Inversion",cat:"CEDEARs"}]);
+    const tarjetas=[{id:1,desc:"Netflix",cat:"Otros"},{id:2,desc:"Netflix",cat:"Servicios"},{id:3,desc:"Celular",cat:"Otros"}];
+    igual(movsQueCambiariaLaRegla(reglasCat[0], tarjetas).map(t=>t.id),[1], "solo la que coincide y tiene otra categoría");
+    const lista=[{tipo:"Inversion",ticker:"SPY",nota:"",cat:"Bonos"},{tipo:"Inversion",ticker:"SPY",cat:"CEDEARs"},{tipo:"Inversion",ticker:"AL30",cat:"Bonos"},
+      {tipo:"Gasto",nota:"spy",cat:"Otros"}];
+    igual(movsQueCambiariaLaRegla(reglasCat[1], lista).length,1, "no toca gastos ni otros tickers");
+  } finally { reglasCat=antes; }
+});
+
 test("los datos reales de la app siguen intactos", ()=>{
   const ahora=(function(){
     try { return Object.keys(window.__localStorageReal).sort().join(","); } catch(e){ return "(inaccesible)"; }
