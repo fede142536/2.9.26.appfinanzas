@@ -52,6 +52,18 @@ function reglaParaNota(texto, tipo, reglas){
   return mejor ? {cat:mejor.cat, subcat:mejor.subcat, cuenta:mejor.cuenta, tarjeta:mejor.tarjeta||null, fuente:"regla", regla:mejor.texto, reglaId:mejor.id, casos:0} : null;
 }
 
+// Pura. Si tus reglas dicen que una nota es de Gasto o de Ingreso. Cuando coinciden una de cada una, gana la de texto más largo (la más
+// específica) y, si empatan, la que creaste después. null si ninguna coincide.
+function tipoPorReglas(texto, reglas){
+  const g=reglaParaNota(texto, "Gasto", reglas), i=reglaParaNota(texto, "Ingreso", reglas);
+  if(g && i){
+    const lg=normalizarTexto(g.regla).length, li=normalizarTexto(i.regla).length;
+    if(lg!==li) return lg>li ? "Gasto" : "Ingreso";
+    return Number(g.reglaId)>Number(i.reglaId) ? "Gasto" : "Ingreso";
+  }
+  return g ? "Gasto" : i ? "Ingreso" : null;
+}
+
 // Un movimiento al que una regla NO debe tocar: los que son parte de otra cosa (ahorro, retiro,
 // traspaso, pago de un resumen, ajuste de saldo, cambio de moneda…) tienen su categoría por algo.
 function movimientoConLogicaPropia(m){

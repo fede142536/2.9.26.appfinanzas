@@ -12532,6 +12532,22 @@ test("una regla de tarjeta o de inversión corrige lo ya cargado de su tipo", ()
   } finally { reglasCat=antes; }
 });
 
+test("una regla de ingreso decide el tipo en la carga rápida; lo que decís vos (gasto, un verbo de pago) manda sobre la regla", ()=>{
+  const reglas=normalizarReglas([{id:1,texto:"alquiler luján",tipo:"Ingreso",cat:"Dinero extra"},{id:2,texto:"alquiler",tipo:"Gasto",cat:"Casa"},
+    {id:3,texto:"tany",tipo:"Gasto",cat:"Tany"},{id:4,texto:"tany",tipo:"Ingreso",cat:"Tany"}]);
+  igual(tipoPorReglas("Alquiler Luján noviembre",reglas),"Ingreso","la regla más específica gana");
+  igual(tipoPorReglas("alquiler del depto",reglas),"Gasto");
+  igual(tipoPorReglas("Tany",reglas),"Ingreso","con el mismo texto, la que creaste después");
+  igual(tipoPorReglas("supermercado",reglas),null);
+  const ctx=CR_CTX({tipoPorRegla:t=>tipoPorReglas(t,reglas)});
+  const ing=interpretarCargaRapida("alquiler luján 717420",ctx);
+  igual(ing.tipo,"Ingreso","sin decir «ingreso», la regla lo hace un ingreso");
+  igual(interpretarCargaRapida("alquiler luján 717420 gasto",ctx).tipo,"Gasto","si decís gasto, es un gasto");
+  igual(interpretarCargaRapida("pagué alquiler luján 717420",ctx).tipo,"Gasto","un verbo de pago manda sobre la regla");
+  igual(interpretarCargaRapida("alquiler del depto 500000",ctx).tipo,"Gasto");
+  igual(interpretarCargaRapida("nafta 15000",ctx).tipo,"Gasto");
+});
+
 test("los datos reales de la app siguen intactos", ()=>{
   const ahora=(function(){
     try { return Object.keys(window.__localStorageReal).sort().join(","); } catch(e){ return "(inaccesible)"; }
