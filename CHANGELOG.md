@@ -2,7 +2,7 @@
 
 Historial de cambios de la app, del más reciente al más viejo. Se genera solo desde el historial de git con `node scripts/generar-changelog.js`.
 
-**Versión actual: v281**
+**Versión actual: v282**
 
 ## Lo más importante, por etapas
 
@@ -22,6 +22,14 @@ Historial de cambios de la app, del más reciente al más viejo. Se genera solo 
 - Detector de aumentos en gastos fijos, ventas que salen de ahorros, decimales con coma en toda la app, selector de mes compacto, calendario privado y botón "Cobrar" para el monto recuperable.
 
 ---
+
+## 11 de diciembre de 2026
+
+- **v282** · Reglas automáticas también para tarjetas e inversiones
+  Una regla puede ser de Gasto, Ingreso, Tarjeta (mira la descripción, puede elegir la tarjeta)
+  o Inversión (mira ticker y nota, completa categoría, operación y cuenta). Se aplican solas en
+  los formularios, en la carga rápida (tarjeta) y pueden corregir lo ya cargado.
+  Además, el test de franja por cobrar ya no depende del mes en que se corra.
 
 ## 30 de noviembre de 2026
 
