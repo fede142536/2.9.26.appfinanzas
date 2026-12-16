@@ -2254,3 +2254,18 @@ body.con-tabbar.escribiendo .save-bar{bottom:0;padding-bottom:calc(12px + env(sa
 #page-config details.fun-grupo>summary.fun-grupo-sum::after{content:"▸";margin-left:8px;color:var(--muted);font-size:13px;transition:transform .15s ease}
 #page-config details.fun-grupo[open]>summary.fun-grupo-sum::after{transform:rotate(90deg)}
 .fun-grupo-n{margin-left:auto;font-size:12px;font-weight:500;color:var(--muted);white-space:nowrap}
+
+/* ── Balance a tu medida (js/balance-personalizado.js) ── */
+.bal-pers-btn{margin-top:8px;border:1px solid var(--border);background:transparent;color:var(--muted);font:inherit;font-size:12px;border-radius:999px;padding:5px 12px;cursor:pointer}
+.bal-pers-btn:hover,.bal-pers-btn:focus-visible{color:var(--text);border-color:var(--muted)}
+.balpers-fila{display:flex;align-items:center;gap:10px;padding:9px 2px;border-bottom:1px solid var(--border);cursor:pointer;min-height:44px}
+.balpers-fila input[type=checkbox]{width:20px;height:20px;flex:none;accent-color:var(--accent,#4fc3af)}
+.balpers-fila.cero .balpers-etq,.balpers-fila.cero .balpers-monto{opacity:.5}
+.balpers-etq{flex:1;min-width:0;display:flex;flex-direction:column;overflow-wrap:anywhere}
+.balpers-nota{font-size:11px;color:var(--muted);font-weight:400}
+.balpers-monto{flex:none;font-variant-numeric:tabular-nums}
+.balpers-usar{background:var(--surface-2);border-radius:10px;padding:10px;border:1px solid var(--border);margin-bottom:10px}
+.balpers-total{display:flex;justify-content:space-between;align-items:baseline;font-size:18px;font-weight:600;padding:8px 2px 4px;position:sticky;top:0;background:var(--surface);z-index:1}
+.balpers-total .pos{color:var(--success)} .balpers-total .neg{color:var(--danger)}
+.balpers-grupo{display:flex;justify-content:space-between;align-items:center;margin:14px 2px 2px;font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.balpers-pie{display:flex;gap:10px;justify-content:space-between;margin-top:16px}

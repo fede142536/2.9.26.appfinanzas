@@ -25,6 +25,8 @@ Historial de cambios de la app, del más reciente al más viejo. Se genera solo 
 
 ## 16 de diciembre de 2026
 
+- V287 - Dólares: lo que se paga con ahorros va aparte
+  Lo pagado con ahorros en USD ya no suma a Ingresos USD ni a Gastos USD; se ve en el mosaico «De ahorros USD».
 - V286 - Cedears y acciones: comprar resta, vender suma
   El balance resta la compra de un cedear o acción y suma la venta (lo cobrado), con la misma regla para los dos lados. Fondos, cauciones y bonos MEP siguen neutros (plata que gira dentro del broker). Compras con depósito al fondo y ventas con retiro ligado no se cuentan dos veces.
 - V285 - El balance vuelve a no contar compras ni ventas de inversión
