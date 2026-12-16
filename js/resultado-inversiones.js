@@ -46,6 +46,9 @@ function tickerParaGuardar(t, lista){
 // Cedears y acciones: lo que comprás es plata que SALE de tu bolsillo y lo que vendés es plata que ENTRA. Los fondos (FCI), las cauciones y los bonos MEP no: son plata
 // que gira dentro del broker, y contarlos sacaría del balance plata que nunca pasó por tu cuenta.
 const esTituloDeMercado=m=>/cedear|accion/.test(normalizarTexto((m && m.cat || "")+" "+(m && m.subcat || "")));
+// Una operación MEP (compra de dólares) en PESOS es un cambio de moneda: los pesos salen de tu bolsillo aunque todavía no cargaste los dólares que recibiste. Cuando los cargás, la compra
+// pasa a ser un cambio (un gasto en pesos + un ingreso en dólares) y deja de ser inversión, así que no se cuenta dos veces.
+const esMepEnPesos=(m,k)=>k==="ars" && !!m && m.mep===true;
 const esPagoDeInversion=m=>/cup[oó]n|dividendo/.test(normalizarTexto(m && m.subcat || ""));
 
 // Importe de una operación en cada moneda. Las inversiones en USD guardan el monto en
@@ -149,7 +152,7 @@ function calcularResultadoInv(lista, splits){
         cap[k]-=devuelve;
         flu[k]-=devuelve;
         // En cedears y acciones, el capital que vuelve entra a tu bolsillo igual que la compra lo sacó. Si la venta lleva un retiro del fondo ligado, ese retiro ya lo suma.
-        if(esTituloDeMercado(m) && !conRetiro.has(m.id)) cm[k]+=devuelve;
+        if((esTituloDeMercado(m) || esMepEnPesos(m,k)) && !conRetiro.has(m.id)) cm[k]+=devuelve;
         (devuelto[m.id] || (devuelto[m.id]={ars:0, usd:0}))[k]+=devuelve;
         let ganado=monto-devuelve;
         if(conRetiro.has(m.id)){
@@ -162,7 +165,7 @@ function calcularResultadoInv(lista, splits){
       } else {
         cap[k]+=monto;
         flu[k]+=monto;
-        if(esTituloDeMercado(m) && !conDeposito.has(m.id)) cm[k]-=monto;   // comprar saca plata del bolsillo (salvo que ya reste como depósito al fondo)
+        if((esTituloDeMercado(m) || esMepEnPesos(m,k)) && !conDeposito.has(m.id)) cm[k]-=monto;   // comprar saca plata del bolsillo (salvo que ya reste como depósito al fondo)
       }
     });
   });

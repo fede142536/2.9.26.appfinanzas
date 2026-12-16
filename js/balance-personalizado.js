@@ -55,10 +55,10 @@ function balancePersItems(lista, ganInv, tcsPeriodo, catsIng, catsGas){
   if(pagadoConAhorros>0) extraIng.push({clave:"x:pagadoAhorros", etq:"Pagado con tus ahorros", monto:pagadoConAhorros, nota:"Compensa los gastos de arriba que pagaste con plata del fondo"});
   if(aMano>0) extraIng.push({clave:"x:aMano", etq:"Sacado de tus ahorros a mano", monto:aMano, nota:"Ventas de inversiones que dejaste en tu bolsillo"});
   if(gan>0) extraIng.push({clave:"x:ganancia", etq:"Ganancia de inversiones", monto:gan});
-  if(caja>0) extraIng.push({clave:"x:titulos", etq:"Venta de cedears y acciones", monto:caja, nota:"Lo que vendiste menos lo que compraste"});
+  if(caja>0) extraIng.push({clave:"x:titulos", etq:"Venta de cedears, acciones y dólares MEP", monto:caja, nota:"Lo que vendiste menos lo que compraste"});
   if(ahorrado>0) extraGas.push({clave:"x:ahorrado", etq:"Mandado a ahorros", monto:ahorrado, nota:"Sigue siendo tuyo, pero ya no está a mano"});
   if(gan<0) extraGas.push({clave:"x:perdida", etq:"Pérdida de inversiones", monto:r2(-gan)});
-  if(caja<0) extraGas.push({clave:"x:titulos", etq:"Compra de cedears y acciones", monto:r2(-caja), nota:"Lo que compraste menos lo que vendiste"});
+  if(caja<0) extraGas.push({clave:"x:titulos", etq:"Compra de cedears, acciones y dólares MEP", monto:r2(-caja), nota:"Lo que compraste menos lo que vendiste"});
   if(tarjetas>0) extraGas.push({clave:"x:tarjetas", etq:"Consumos con tarjeta del mes", monto:tarjetas, nota:"No suman al balance normal: se cuentan cuando pagás el resumen"});
   return {ingresos:[...ingresos, ...extraIng], gastos:[...gastos, ...extraGas]};
 }
