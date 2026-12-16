@@ -1576,7 +1576,7 @@ function renderMovs(){
       ${bp.activo?`<span class="mov-summary-sub">Con ${bp.tildados} de ${bp.cantidad} conceptos tildados</span>`:""}
       ${!bp.activo && guardado>0?`<span class="mov-summary-sub">Disponible, ya descontado lo ahorrado (${fmtTotal(guardado)})</span>`:""}
       ${!bp.activo && rp.retiradoAMano>0?`<span class="mov-summary-sub">Incluye ${fmtTotal(rp.retiradoAMano)} que sacaste de tus ahorros</span>`:""}
-      ${!bp.activo && Math.abs(rp.inversionNeta)>=1?`<span class="mov-summary-sub">${rp.inversionNeta<0?"Descontado":"Sumado"} ${fmtTotal(Math.abs(rp.inversionNeta))} por cedears y acciones (${rp.inversionNeta<0?"compras menos lo que vendiste":"ventas menos lo que compraste"})</span>`:""}
+      ${!bp.activo && Math.abs(rp.inversionNeta)>=1?`<span class="mov-summary-sub">${rp.inversionNeta<0?"Descontado":"Sumado"} ${fmtTotal(Math.abs(rp.inversionNeta))} por cedears, acciones y dólares MEP (${rp.inversionNeta<0?"compras menos lo que vendiste":"ventas menos lo que compraste"})</span>`:""}
       <button type="button" class="bal-pers-btn" onclick="abrirBalancePers()">⚙️ Personalizar balance</button>
     </div>`;
     const mosTodos=[];

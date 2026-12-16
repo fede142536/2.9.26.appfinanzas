@@ -2,7 +2,7 @@
 
 Historial de cambios de la app, del más reciente al más viejo. Se genera solo desde el historial de git con `node scripts/generar-changelog.js`.
 
-**Versión actual: v283**
+**Versión actual: v288**
 
 ## Lo más importante, por etapas
 
@@ -25,6 +25,10 @@ Historial de cambios de la app, del más reciente al más viejo. Se genera solo 
 
 ## 16 de diciembre de 2026
 
+- **v288** · Balance a tu medida (tildás qué ingresos y gastos cuentan en el balance de Movimientos)
+  Nuevo js/balance-personalizado.js: hoja con un tilde por categoría de ingreso y de gasto
+  y por renglones especiales (ahorrado, retiros, inversiones, cedears/acciones, tarjetas).
+  Con todo tildado coincide con resumenDePeriodo().disponible. Solo afecta a Movimientos.
 - V287 - Dólares: lo que se paga con ahorros va aparte
   Lo pagado con ahorros en USD ya no suma a Ingresos USD ni a Gastos USD; se ve en el mosaico «De ahorros USD».
 - V286 - Cedears y acciones: comprar resta, vender suma
