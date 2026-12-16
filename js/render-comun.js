@@ -752,6 +752,15 @@ document.addEventListener("click", e=>{
 
 // ── La barra de abajo se esconde mientras escribís ──
 // Con el teclado abierto, la barra fija subiría con él y taparía el campo o el botón Guardar. Se oculta al enfocar un campo de texto y vuelve al salir.
-const esCampoDeTexto=el=>!!el && (el.tagName==="TEXTAREA" || el.tagName==="SELECT" || (el.tagName==="INPUT" && !/^(checkbox|radio|button|submit|range|color|file)$/i.test(el.type||"")));
-document.addEventListener("focusin", e=>{ if(esCampoDeTexto(e.target)) document.body.classList.add("escribiendo"); });
+// Solo lo que abre el TECLADO la esconde. Un <select> o un campo de fecha abren su propio selector y no suben nada: antes también escondían la barra, y como después de elegir
+// una opción el campo seguía enfocado, la barra no volvía hasta cambiar de tipo de movimiento (o de pantalla).
+const esCampoDeTexto=el=>!!el && (el.tagName==="TEXTAREA" || (el.tagName==="INPUT" && !/^(checkbox|radio|button|submit|range|color|file|date|time|month|datetime-local|week)$/i.test(el.type||"")));
+// Vuelve a mostrar la barra y suelta el foco si quedó en un campo de texto. Se llama al guardar, al cambiar de tipo y al cambiar de pantalla: en esos momentos el
+// teclado ya no tiene nada que escribir, y si el campo enfocado se oculta o se reemplaza el navegador no siempre avisa (no dispara focusout).
+function mostrarBarraDeAbajo(){
+  const a=document.activeElement;
+  if(esCampoDeTexto(a) && a.blur) a.blur();
+  document.body.classList.remove("escribiendo");
+}
+document.addEventListener("focusin", e=>{ document.body.classList.toggle("escribiendo", esCampoDeTexto(e.target)); });
 document.addEventListener("focusout", ()=>{ setTimeout(()=>{ if(!esCampoDeTexto(document.activeElement)) document.body.classList.remove("escribiendo"); }, 120); });

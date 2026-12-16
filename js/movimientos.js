@@ -92,6 +92,7 @@ function showPage(id,btn){
   const navActivo=btn || document.querySelector('.nav-btn[onclick*="\''+id+'\'"]');
   if(navActivo){ navActivo.classList.add("active"); navActivo.setAttribute("aria-current","page"); }
   actualizarTabbar(id);
+  if(typeof mostrarBarraDeAbajo==="function") mostrarBarraDeAbajo();
   // El FAB abre directo a Cargar — no tiene sentido mostrarlo ESTANDO ya en Cargar.
   // Se chequea que exista antes de tocarlo: si faltara, un TypeError acá cortaría toda la
   // función y la pantalla quedaría a medio renderizar.
@@ -1569,6 +1570,7 @@ function renderMovs(){
       <span class="mov-summary-val" id="chip-mov-bal" style="--n:${fmtTotal(disponible).length};color:${disponible>=0?"var(--success)":"var(--danger)"}">${fmtTotal(0)}</span>
       ${guardado>0?`<span class="mov-summary-sub">Disponible, ya descontado lo ahorrado (${fmtTotal(guardado)})</span>`:""}
       ${rp.retiradoAMano>0?`<span class="mov-summary-sub">Incluye ${fmtTotal(rp.retiradoAMano)} que sacaste de tus ahorros</span>`:""}
+      ${Math.abs(rp.inversionNeta)>=1?`<span class="mov-summary-sub">${rp.inversionNeta<0?"Descontado":"Sumado"} ${fmtTotal(Math.abs(rp.inversionNeta))} por inversiones (${rp.inversionNeta<0?"compras menos capital que volvió":"capital que volvió menos compras"})</span>`:""}
     </div>`;
     const mosTodos=[];
     mosTodos.push(mosaicoHTML("↓","Ingresos","var(--success)",fmtTotal(ingTotal),
