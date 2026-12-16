@@ -435,43 +435,15 @@ test("el detalle de Inversiones lista cada ticker operado con lo que puso, cobr�
   igual(bcaha.pusoARS+ypf.pusoARS>0, true);
 });
 
-test("Balance: comprar resta y vender suma, con la misma regla; Ingresos y Gastos siguen limpios", async ()=>{
-  // Ingresos 2.100.000 (con los 100.000 de ganancia adentro) y Gastos 500.000 no cambian: no se mezcla el flujo bruto de inversión.
-  // El balance sí lo cuenta, para los dos lados: restan las compras (1.200.000 puestos) y suma el capital que volvió (900.000):
-  // 2.100.000 − 500.000 − 1.200.000 + 900.000 = 1.300.000. (La ganancia de 100.000 ya estaba en Ingresos: no se cuenta dos veces.)
+test("Balance = Ingresos − Gastos, con el resultado de inversión adentro de los dos (no el flujo de caja)", async ()=>{
+  // 2.100.000 (Ingresos, ya con la ganancia adentro) − 500.000 (Gastos) = 1.600.000.
+  // OJO: es DISTINTO de "Ingresos − Gastos + el neto de los tickers" (2.000.000−500.000+
+  // (100.000−300.000) = 1.300.000): ese neto es el FLUJO de caja del mes, no la ganancia
+  // reconocida. Mezclar esas dos cuentas en el Balance era parte del bug reportado.
   const txt=await chipsDeMovsAnimados(MES_INV, "Todos", "", "2026-08");
-  cierto(txt.includes("1.300.000"), "el balance tiene que restar las compras y sumar lo que volvió: " + txt);
-  cierto(!txt.includes("1.600.000"), "las compras volvieron a no restar: " + txt);
-  cierto(txt.includes("2.100.000") && txt.includes("500.000"), "Ingresos y Gastos no se tocan: " + txt);
-  cierto(/Descontado .*300\.000.* por inversiones/.test(txt), "falta la línea que explica lo que se descontó: " + txt);
-  igual(netoInvTotal(MES_INV).ars, -200000, "el neto por ticker no cambió");
-});
-
-test("una compra de inversión resta del balance y una venta suma, sea cual sea el activo", ()=>{
-  const base=[{id:1,tipo:"Ingreso",cat:"Sueldo",importe:1000000,moneda:"ARS",fecha:"2026-08-01"}];
-  const compra={id:2,tipo:"Inversion",subcat:"CEDEARs Compra",ticker:"PG",cat:"CEDEARs",importe:20000,importeUSD:0,moneda:"ARS",fecha:"2026-08-03"};
-  const venta={id:3,tipo:"Inversion",subcat:"CEDEARs Venta",ticker:"PG",cat:"CEDEARs",importe:22000,importeUSD:0,moneda:"ARS",fecha:"2026-08-20"};
-  const disp=lista=>resumenDePeriodo(lista, gananciaInvEntre("2026-08","2026-08",lista)).disponible;
-  igual(disp([...base,compra]), 980000, "comprar resta");
-  igual(disp([...base,compra,venta]), 1002000, "comprar y vender: queda la ganancia (22.000 − 20.000)");
-  // Vender lo comprado en un mes anterior: el capital que vuelve suma, la compra ya restó el mes pasado.
-  const compraVieja={...compra,id:12,fecha:"2026-07-10"};   // otro id: el resultado se guarda en caché por firma de la lista (ver firmaDeLista)
-  const todo=[...base,compraVieja,{...venta,id:13}];
-  invalidarResultadoInv();
-  igual(resumenDePeriodo(todo.filter(m=>m.fecha.startsWith("2026-08")), gananciaInvEntre("2026-08","2026-08",todo)).disponible, 1022000, "vender suma lo que cobraste (20.000 de capital + 2.000 de ganancia)");
-  igual(resumenDePeriodo(todo.filter(m=>m.fecha.startsWith("2026-07")), gananciaInvEntre("2026-07","2026-07",todo)).disponible, -20000, "y la compra de julio restó entonces");
-});
-
-test("una compra con su depósito al fondo no resta dos veces, y una venta con retiro ligado no suma dos veces", ()=>{
-  const sueldo={id:1,tipo:"Ingreso",cat:"Sueldo",importe:1000000,moneda:"ARS",fecha:"2026-08-01"};
-  const compra={id:2,tipo:"Inversion",subcat:"CEDEARs Compra",ticker:"SPY",cat:"CEDEARs",importe:50000,importeUSD:0,moneda:"ARS",fecha:"2026-08-03"};
-  const deposito={id:3,tipo:"Gasto",cat:"Fondo de Retiro",importe:50000,moneda:"ARS",fecha:"2026-08-03",esAhorro:true,origenInvId:2,traspaso:false};
-  const l1=[sueldo,compra,deposito];
-  igual(resumenDePeriodo(l1, gananciaInvEntre("2026-08","2026-08",l1)).disponible, 950000, "la compra resta una sola vez (por el depósito)");
-  const venta={id:4,tipo:"Inversion",subcat:"CEDEARs Venta",ticker:"SPY",cat:"CEDEARs",importe:50000,importeUSD:0,moneda:"ARS",fecha:"2026-08-20"};
-  const retiro={id:5,tipo:"Gasto",cat:"Fondo de Retiro",importe:50000,moneda:"ARS",fecha:"2026-08-20",usaAhorro:true,traspaso:true,origenInvId:4};
-  const l2=[sueldo,compra,deposito,venta,retiro];
-  igual(resumenDePeriodo(l2, gananciaInvEntre("2026-08","2026-08",l2)).disponible, 1000000, "vender suma una sola vez (por el retiro)");
+  cierto(txt.includes("1.600.000"), "el balance no cierra con Ingresos−Gastos: " + txt);
+  cierto(!txt.includes("1.300.000"), "volvió a sumarle el flujo de caja de las inversiones al balance: " + txt);
+  igual(netoInvTotal(MES_INV).ars, -200000, "el flujo de caja en sí no cambió, solo dejó de sumarse al balance");
 });
 
 // El número grande de "Todos" es lo DISPONIBLE: el balance menos lo que se mandó al fondo de
