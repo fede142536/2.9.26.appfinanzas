@@ -481,6 +481,19 @@ test("una compra de cedears con su depósito al fondo no resta dos veces, y una 
   igual(resumenDePeriodo(l2, gananciaInvEntre("2026-08","2026-08",l2)).disponible, 1000000, "vender suma una sola vez (por el retiro)");
 });
 
+test("en dólares, lo que pagaste con tus ahorros no suma a Ingresos USD ni a Gastos USD: va en «De ahorros USD»", async ()=>{
+  // Compraste USD 31,09 (entran) y pagaste el resumen con USD 27,59 que ya tenías ahorrados. Antes Ingresos USD decía 58,68.
+  const lista=[
+    {id:1, tipo:"Ingreso", cat:"Cambio", importe:50350, importeOrig:31.09, moneda:"USD", fecha:"2026-12-03"},
+    {id:2, tipo:"Gasto", cat:"Tarjeta de crédito", importe:44700, importeOrig:27.59, moneda:"USD", fecha:"2026-12-14", usaAhorro:true}
+  ];
+  const txt=await chipsDeMovsAnimados(lista, "Todos", "", "2026-12");
+  cierto(txt.includes("USD 31,09"), "Ingresos USD tiene que ser lo que compraste: " + txt);
+  cierto(!txt.includes("58,68"), "volvió a sumar lo pagado con ahorros a Ingresos USD: " + txt);
+  cierto(txt.includes("De ahorros USD") && txt.includes("USD 27,59"), "falta «De ahorros USD» con lo que usaste: " + txt);
+  cierto(!txt.includes("Gastos USD"), "lo pagado con ahorros no es un gasto de dólares nuevos: " + txt);
+});
+
 // El número grande de "Todos" es lo DISPONIBLE: el balance menos lo que se mandó al fondo de
 // ahorro. El mosaico "Ahorrado" sigue mostrando cuánto se ahorró.
 const MES_CON_AHORRO=(ahorro)=>[
