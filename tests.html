@@ -81,6 +81,7 @@
 <script src="js/repetidos.js"></script>
 <script src="js/fin-de-mes.js"></script>
 <script src="js/patrimonio.js"></script>
+<script src="js/balance-personalizado.js"></script>
 <script src="js/funciones.js"></script>
 <script src="js/cambio-moneda.js"></script>
 <script src="js/traspasos.js"></script>
@@ -501,6 +502,81 @@ const MES_CON_AHORRO=(ahorro)=>[
   {id:2, tipo:"Gasto",   cat:"Supermercado", subcat:"", moneda:"ARS", importe:500000,  fecha:"2026-08-06"},
   {id:3, tipo:"Gasto",   cat:"Ahorro",       subcat:"", moneda:"ARS", importe:ahorro,  fecha:"2026-08-07", esAhorro:true}
 ];
+
+grupo("Balance a tu medida");
+
+const BP_LISTA=[
+  {id:1, tipo:"Ingreso", cat:"Sueldo", importe:2000000, moneda:"ARS", fecha:"2026-08-04"},
+  {id:2, tipo:"Ingreso", cat:"Alquiler", importe:500000, moneda:"ARS", fecha:"2026-08-05"},
+  {id:3, tipo:"Gasto", cat:"Supermercado", importe:300000, moneda:"ARS", fecha:"2026-08-06"},
+  {id:4, tipo:"Gasto", cat:"Casa", importe:700000, moneda:"ARS", fecha:"2026-08-07"},
+  {id:5, tipo:"Gasto", cat:"Ahorro", importe:100000, moneda:"ARS", fecha:"2026-08-08", esAhorro:true}
+];
+
+test("con todo tildado, el balance a tu medida da lo mismo que el balance de siempre", ()=>{
+  const gan={ars:0, usd:0};
+  const items=balancePersItems(BP_LISTA, gan, [], ["Sueldo","Alquiler"], ["Supermercado","Casa"]);
+  const r=balancePersCalcular(items, {on:true, v:{}});
+  igual(r.total, resumenDePeriodo(BP_LISTA, gan).disponible, "2.500.000 − 1.000.000 − 100.000 ahorrado");
+  igual(r.total, 1400000);
+  igual(r.ingresos, 2500000); igual(r.gastos, 1100000);
+});
+
+test("destildar un ingreso o un gasto cambia el balance; los consumos con tarjeta arrancan afuera", ()=>{
+  const tcs=[{importe:250000, moneda:"ARS"}, {importe:20, moneda:"USD"}];
+  const items=balancePersItems(BP_LISTA, {ars:0,usd:0}, tcs, ["Sueldo","Alquiler"], ["Supermercado","Casa"]);
+  const tarj=items.gastos.find(i=>i.clave==="x:tarjetas");
+  igual(tarj.monto, 250000, "solo pesos"); igual(balancePersTildado("x:tarjetas", {v:{}}), false, "destildado de entrada");
+  igual(balancePersCalcular(items, {v:{}}).total, 1400000, "sin tildar las tarjetas no cambia nada");
+  igual(balancePersCalcular(items, {v:{"x:tarjetas":true}}).total, 1150000, "tildadas, restan");
+  igual(balancePersCalcular(items, {v:{"i:Alquiler":false}}).total, 900000, "sin el alquiler cobrado");
+  igual(balancePersCalcular(items, {v:{"g:Casa":false, "x:ahorrado":false}}).total, 2200000, "sin la casa ni lo ahorrado");
+});
+
+test("la lista trae todas tus categorías (también las sin movimientos del mes) y una categoría nueva entra tildada", ()=>{
+  const items=balancePersItems(BP_LISTA, {ars:0,usd:0}, [], ["Sueldo","Alquiler","Intereses"], ["Supermercado","Casa","Auto"]);
+  const claves=items.ingresos.map(i=>i.clave).concat(items.gastos.map(i=>i.clave));
+  cierto(claves.includes("i:Intereses") && claves.includes("g:Auto"), "faltan categorías sin movimientos: "+claves.join(","));
+  igual(items.gastos.find(i=>i.clave==="g:Auto").monto, 0);
+  igual(items.gastos[0].etq, "Casa", "ordenadas de mayor a menor");
+  igual(balancePersTildado("g:Categoria nueva", {v:{}}), true);
+});
+
+test("las inversiones aparecen como renglones: ganancia, pérdida y cedears/acciones según el signo", ()=>{
+  const a=balancePersItems(BP_LISTA, {ars:5000, usd:0, cajaARS:-30000}, [], [], []);
+  cierto(a.ingresos.some(i=>i.clave==="x:ganancia" && i.monto===5000), "la ganancia es un ingreso");
+  cierto(a.gastos.some(i=>i.clave==="x:titulos" && i.monto===30000 && /Compra/.test(i.etq)), "comprar cedears es un gasto");
+  const b=balancePersItems(BP_LISTA, {ars:-4000, usd:0, cajaARS:12000}, [], [], []);
+  cierto(b.gastos.some(i=>i.clave==="x:perdida" && i.monto===4000), "la pérdida es un gasto");
+  cierto(b.ingresos.some(i=>i.clave==="x:titulos" && i.monto===12000 && /Venta/.test(i.etq)), "vender cedears es un ingreso");
+  // Con la misma selección que el balance de siempre, también coincide con inversiones adentro.
+  const gan={ars:5000, usd:0, cajaARS:-30000};
+  igual(balancePersCalcular(balancePersItems(BP_LISTA, gan, [], ["Sueldo","Alquiler"], ["Supermercado","Casa"]), {v:{}}).total, resumenDePeriodo(BP_LISTA, gan).disponible);
+});
+
+test("la selección se guarda y se lee, y un dato roto no rompe nada", ()=>{
+  const antes=localStorage.getItem(BALANCE_PERS_KEY);
+  try{
+    guardarBalancePers({on:true, v:{"g:Casa":false}});
+    const s=leerBalancePers(); igual(s.on, true); igual(s.v["g:Casa"], false);
+    localStorage.setItem(BALANCE_PERS_KEY, "{roto"); igual(leerBalancePers().on, false, "un JSON roto vuelve al balance de siempre");
+    localStorage.setItem(BALANCE_PERS_KEY, JSON.stringify({on:"si", v:{"a":"x","__proto__":true}})); const t=leerBalancePers(); igual(t.on, false); igual(Object.keys(t.v).length, 0);
+  } finally { if(antes===null) localStorage.removeItem(BALANCE_PERS_KEY); else localStorage.setItem(BALANCE_PERS_KEY, antes); }
+});
+
+test("Movimientos muestra «Mi balance» cuando lo activás y tiene el botón para personalizar", async ()=>{
+  const antes=localStorage.getItem(BALANCE_PERS_KEY);
+  try{
+    localStorage.removeItem(BALANCE_PERS_KEY);
+    let txt=await chipsDeMovsAnimados(MES_CON_AHORRO(300000), "Todos", "", "2026-08");
+    cierto(txt.includes("Personalizar balance"), "falta el botón: "+txt);
+    cierto(txt.includes("Balance del mes") && !txt.includes("Mi balance"), "sin activar, es el de siempre: "+txt);
+    guardarBalancePers({on:true, v:{"g:Supermercado":false}});
+    txt=await chipsDeMovsAnimados(MES_CON_AHORRO(300000), "Todos", "", "2026-08");
+    cierto(txt.includes("Mi balance") && txt.includes("1.700.000"), "2.000.000 − 300.000 ahorrado, sin el supermercado: "+txt);
+    cierto(/conceptos tildados/.test(txt), "falta cuántos conceptos cuentan: "+txt);
+  } finally { if(antes===null) localStorage.removeItem(BALANCE_PERS_KEY); else localStorage.setItem(BALANCE_PERS_KEY, antes); }
+});
 
 test("el balance del mes es lo disponible: descuenta lo ahorrado y el mosaico Ahorrado sigue ahí", async ()=>{
   const txt=await chipsDeMovsAnimados(MES_CON_AHORRO(300000), "Todos", "", "2026-08");

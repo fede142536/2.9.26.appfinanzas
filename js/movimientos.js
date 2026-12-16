@@ -1566,14 +1566,18 @@ function renderMovs(){
     // El número grande es lo DISPONIBLE: el balance menos lo que se mandó al fondo de ahorro. Lo
     // ahorrado no se pierde de vista (sigue su mosaico "Ahorrado"), pero esa plata ya no está a
     // mano. Las inversiones no se descuentan acá: solo cuenta su resultado, como en el balance.
-    const disponible=rp.disponible;
-    const balLabel=filtroFecha?"Balance del período":"Balance del mes";
+    // Si armaste tu propio balance (js/balance-personalizado.js), ese es el número grande; si no, el de siempre. `bp` se calcula igual para tener la hoja lista.
+    const bp=typeof balancePersParaVista==="function" ? balancePersParaVista(mesMovs, ganInv, mesTcs) : {activo:false};
+    const disponible=bp.activo ? bp.total : rp.disponible;
+    const balLabel=bp.activo ? "Mi balance" : (filtroFecha?"Balance del período":"Balance del mes");
     let html=`<div class="mov-summary-num">
       <span class="mov-summary-label">${balLabel}</span>
       <span class="mov-summary-val" id="chip-mov-bal" style="--n:${fmtTotal(disponible).length};color:${disponible>=0?"var(--success)":"var(--danger)"}">${fmtTotal(0)}</span>
-      ${guardado>0?`<span class="mov-summary-sub">Disponible, ya descontado lo ahorrado (${fmtTotal(guardado)})</span>`:""}
-      ${rp.retiradoAMano>0?`<span class="mov-summary-sub">Incluye ${fmtTotal(rp.retiradoAMano)} que sacaste de tus ahorros</span>`:""}
-      ${Math.abs(rp.inversionNeta)>=1?`<span class="mov-summary-sub">${rp.inversionNeta<0?"Descontado":"Sumado"} ${fmtTotal(Math.abs(rp.inversionNeta))} por cedears y acciones (${rp.inversionNeta<0?"compras menos lo que vendiste":"ventas menos lo que compraste"})</span>`:""}
+      ${bp.activo?`<span class="mov-summary-sub">Con ${bp.tildados} de ${bp.cantidad} conceptos tildados</span>`:""}
+      ${!bp.activo && guardado>0?`<span class="mov-summary-sub">Disponible, ya descontado lo ahorrado (${fmtTotal(guardado)})</span>`:""}
+      ${!bp.activo && rp.retiradoAMano>0?`<span class="mov-summary-sub">Incluye ${fmtTotal(rp.retiradoAMano)} que sacaste de tus ahorros</span>`:""}
+      ${!bp.activo && Math.abs(rp.inversionNeta)>=1?`<span class="mov-summary-sub">${rp.inversionNeta<0?"Descontado":"Sumado"} ${fmtTotal(Math.abs(rp.inversionNeta))} por cedears y acciones (${rp.inversionNeta<0?"compras menos lo que vendiste":"ventas menos lo que compraste"})</span>`:""}
+      <button type="button" class="bal-pers-btn" onclick="abrirBalancePers()">⚙️ Personalizar balance</button>
     </div>`;
     const mosTodos=[];
     mosTodos.push(mosaicoHTML("↓","Ingresos","var(--success)",fmtTotal(ingTotal),
