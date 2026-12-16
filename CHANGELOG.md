@@ -23,6 +23,12 @@ Historial de cambios de la app, del más reciente al más viejo. Se genera solo 
 
 ---
 
+## 16 de diciembre de 2026
+
+- V284 - Comprar resta, vender suma; la barra de abajo vuelve sola
+  - Balance del mes: una compra de inversión resta y una venta suma (capital que vuelve), con la misma regla. Compras con depósito al fondo y ventas con retiro ligado no se cuentan dos veces. Ingresos y Gastos no cambian; el renglón bajo el balance dice cuánto se descontó por inversiones.
+  - La barra de abajo solo se esconde con el teclado (no con selectores ni fechas) y vuelve al guardar, al cambiar de tipo y de pantalla.
+
 ## 12 de diciembre de 2026
 
 - **v283** · Una regla de ingreso decide el tipo en la carga rápida
