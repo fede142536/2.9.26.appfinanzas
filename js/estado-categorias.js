@@ -614,8 +614,11 @@ function totalesDePlata(lista, gananciaInv){
 //                fondo baja, que es lo que pasó.
 //   gastos     = consumo + la pérdida de inversión (si la hubo).
 //   ahorrado   = lo que se mandó al fondo este período. Sigue siendo tuyo, pero ya no está a mano.
-//   disponible = ingresos − gastos − ahorrado + lo sacado del fondo que quedó a mano (retiradoAMano): lo que quedó a mano. ES el "Balance del mes".
-// Las inversiones no se descuentan: de ellas solo cuenta el resultado, como en el balance de siempre.
+//   disponible = ingresos − gastos − ahorrado + lo sacado del fondo que quedó a mano (retiradoAMano) + inversionNeta (ventas − compras de inversión): lo que quedó a mano. ES el "Balance del mes".
+// BALANCE DE CAJA DE CEDEARS Y ACCIONES: una sola regla para los dos lados. Comprar saca plata de tu bolsillo (resta) y vender la devuelve (suma); lo que sobra de la
+// venta por encima del capital es la ganancia, que ya suma por su cuenta. Antes la compra no restaba y la venta sí sumaba, y el balance se inflaba en lo que invertías.
+// Una compra con su depósito al fondo ya resta como "Ahorrado", y una venta con su retiro ligado ya suma por ese retiro: esas no se cuentan otra vez.
+// Ingresos y Gastos no cambian (siguen sin mezclar el flujo bruto de inversión); lo que sube o baja el balance se ve aparte, en `inversionNeta`.
 // `lista` ya con los gastos frecuentes expandidos por mes (getMesMov / getMovsEnRango).
 // Retiro del fondo que quedó a mano: el que acompaña a la venta o el rescate de una inversión cargada con "Sale de mis ahorros"
 // (ver retiro-por-venta.js). Es un traspaso (no se gastó), pero a diferencia de uno que va a otra inversión, esa plata VUELVE A LA MANO.
@@ -632,7 +635,9 @@ function resumenDePeriodo(lista, ganInv){
   const ahorrado=r2(t.depositos);
   // Lo sacado del fondo que quedó a mano (solo pesos). Depositar baja lo disponible; sacar del fondo para tenerlo a mano lo sube.
   const retiradoAMano=r2((lista||[]).filter(esRetiroAMano).reduce((s,m)=>s+montoARS(m),0));
-  return {ingresos, gastos, ahorrado, retiradoAMano, balanceCaja:r2(ingresos-gastos), disponible:r2(ingresos-gastos-ahorrado+retiradoAMano)};
+  // Neto de compras y ventas de inversión en pesos (negativo = pusiste más de lo que sacaste). Viene calculado con toda la historia (resultado-inversiones.js).
+  const inversionNeta=r2((ganInv&&ganInv.cajaARS)||0);
+  return {ingresos, gastos, ahorrado, retiradoAMano, inversionNeta, balanceCaja:r2(ingresos-gastos), disponible:r2(ingresos-gastos-ahorrado+retiradoAMano+inversionNeta)};
 }
 
 // ═══════════════════════════════════════════

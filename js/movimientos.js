@@ -1570,6 +1570,7 @@ function renderMovs(){
       <span class="mov-summary-val" id="chip-mov-bal" style="--n:${fmtTotal(disponible).length};color:${disponible>=0?"var(--success)":"var(--danger)"}">${fmtTotal(0)}</span>
       ${guardado>0?`<span class="mov-summary-sub">Disponible, ya descontado lo ahorrado (${fmtTotal(guardado)})</span>`:""}
       ${rp.retiradoAMano>0?`<span class="mov-summary-sub">Incluye ${fmtTotal(rp.retiradoAMano)} que sacaste de tus ahorros</span>`:""}
+      ${Math.abs(rp.inversionNeta)>=1?`<span class="mov-summary-sub">${rp.inversionNeta<0?"Descontado":"Sumado"} ${fmtTotal(Math.abs(rp.inversionNeta))} por cedears y acciones (${rp.inversionNeta<0?"compras menos lo que vendiste":"ventas menos lo que compraste"})</span>`:""}
     </div>`;
     const mosTodos=[];
     mosTodos.push(mosaicoHTML("↓","Ingresos","var(--success)",fmtTotal(ingTotal),
