@@ -25,6 +25,8 @@ Historial de cambios de la app, del más reciente al más viejo. Se genera solo 
 
 ## 16 de diciembre de 2026
 
+- V286 - Cedears y acciones: comprar resta, vender suma
+  El balance resta la compra de un cedear o acción y suma la venta (lo cobrado), con la misma regla para los dos lados. Fondos, cauciones y bonos MEP siguen neutros (plata que gira dentro del broker). Compras con depósito al fondo y ventas con retiro ligado no se cuentan dos veces.
 - V285 - El balance vuelve a no contar compras ni ventas de inversión
   La regla de la v284 (comprar resta, vender suma) no coincidía con la plata a mano cuando lo vendido queda en el broker: noviembre daba 101.131 contra 83.560 reales. Se vuelve a la regla anterior (de las inversiones solo cuenta el resultado). Se mantiene el arreglo de la barra de abajo.
 - V284 - Comprar resta, vender suma; la barra de abajo vuelve sola

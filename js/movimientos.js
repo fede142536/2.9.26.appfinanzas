@@ -985,7 +985,8 @@ const FOCOS_MOSAICO={
   "ahorrado":{titulo:"Ahorrado", ok:m=>m.esAhorro===true},
   "de-ahorros":{titulo:"De ahorros", ok:m=>m.usaAhorro===true},
   "ingresos-usd":{titulo:"Ingresos USD", ok:m=>m.tipo==="Ingreso" && m.moneda==="USD"},
-  "gastos-usd":{titulo:"Gastos USD", ok:m=>(m.tipo==="Gasto" || !!m._isTc) && m.moneda==="USD"}
+  "gastos-usd":{titulo:"Gastos USD", ok:m=>(m.tipo==="Gasto" || !!m._isTc) && m.moneda==="USD" && m.usaAhorro!==true},
+  "de-ahorros-usd":{titulo:"De ahorros USD", ok:m=>m.usaAhorro===true && m.moneda==="USD"}
 };
 function focoMosaico(clave){
   if(!clave) return null;
@@ -1543,9 +1544,11 @@ function renderMovs(){
     const guardado=aho;
 
     // Misma separación en dólares, con el mismo resultado de inversión adentro.
-    const gastosUSDTotal=Math.round((mesMovs.filter(m=>esConsumo(m)&&m.moneda==="USD"&&m.importeOrig).reduce((s,m)=>s+m.importeOrig,0)+Math.max(-gananciaUSD,0))*100)/100;
+    // Lo que pagaste con tus ahorros en dólares NO es un ingreso ni un gasto de dólares nuevos: son dólares que ya tenías. Va aparte, en «De ahorros USD». Antes sumaba a Ingresos USD (y
+    // a Gastos USD): si comprabas USD 31 y pagabas USD 27 con ahorros, Ingresos USD decía 58.
+    const deAhorrosUSD=Math.round(mesMovs.filter(m=>esRetiroAhorro(m)&&esConsumo(m)&&m.moneda==="USD"&&m.importeOrig).reduce((s,m)=>s+m.importeOrig,0)*100)/100;
+    const gastosUSDTotal=Math.round((mesMovs.filter(m=>esConsumo(m)&&!esRetiroAhorro(m)&&m.moneda==="USD"&&m.importeOrig).reduce((s,m)=>s+m.importeOrig,0)+Math.max(-gananciaUSD,0))*100)/100;
     const ingresosUSDTotal=Math.round((mesMovs.filter(m=>m.tipo==="Ingreso"&&m.moneda==="USD"&&m.importeOrig).reduce((s,m)=>s+m.importeOrig,0)
-      + mesMovs.filter(m=>esRetiroAhorro(m)&&esConsumo(m)&&m.moneda==="USD"&&m.importeOrig).reduce((s,m)=>s+m.importeOrig,0)
       + Math.max(gananciaUSD,0))*100)/100;
 
     // Contexto "X% de lo que entró" (ver handoff): se calcula sobre lo que entró este período.
@@ -1616,6 +1619,9 @@ function renderMovs(){
     }
     if(retirado>0){
       mosTodos.push(mosaicoHTML("💸","De ahorros","var(--save)",fmtTotal(retirado),"", null, "f:de-ahorros"));
+    }
+    if(deAhorrosUSD>0){
+      mosTodos.push(mosaicoHTML("💸","De ahorros USD","var(--save)",`USD ${fmtNum2(deAhorrosUSD)}`,"", null, "f:de-ahorros-usd"));
     }
     // Lo que falta cobrar de los gastos compartidos (ver recuperable.js)
     const mosRecup=recuperarMosaicoHTML(pendienteDeRecuperar(mesMovs));
