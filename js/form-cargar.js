@@ -448,6 +448,7 @@ document.addEventListener("click", e=>{
 
 function setTipo(t){
   tipo=t;
+  if(typeof mostrarBarraDeAbajo==="function") mostrarBarraDeAbajo();
   const pageCargar=document.getElementById("page-cargar");
   if(pageCargar){
     pageCargar.classList.remove("theme-gasto","theme-ingreso","theme-inversion","theme-tarjeta","theme-cambio");
@@ -869,6 +870,7 @@ function enfocarCampoDeArriba(id){
 
 // Resetea el formulario al estado inicial para cargar otro movimiento
 function resetForm(t){
+  if(typeof mostrarBarraDeAbajo==="function") mostrarBarraDeAbajo();   // recién guardaste: la barra vuelve aunque el campo siga enfocado
   const iso=currentYMD();
   const ym=currentYM();
   if(t==="Gasto"||t==="Ingreso"){

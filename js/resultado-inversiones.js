@@ -76,8 +76,12 @@ function calcularResultadoInv(lista, splits){
   const capital={};   // capital[ticker] = {ars, usd}
   const ganancia={};  // ganancia[ym]    = {ars, usd}
   const flujo={};     // flujo[ym]       = {ars, usd}
+  const cajaMes={};   // cajaMes[ym]     = {ars, usd}: lo que el balance suma o resta por la plata que ENTRA y SALE de las inversiones (ver "BALANCE DE CAJA" más abajo)
   const eventos=[];
   const caja=(obj,k)=>(obj[k] || (obj[k]={ars:0, usd:0}));
+  // Una compra con su depósito al fondo (ligado o parecido) YA resta por ese depósito ("Ahorrado"): contarla otra vez sería restarla dos veces.
+  const conDeposito=new Set();
+  try{ emparejarFondoInversion(lista).pares.forEach(p=>{ if(!p.f.venta) conDeposito.add(p.inv.id); }); }catch(e){ /* sin emparejar, cada compra resta */ }
 
   // RESCATE CON RESUSCRIPCIÓN EN EL MISMO MES. Un fondo se suele rescatar entero (capital + lo que rindió) y volver a suscribir el capital: en el
   // mes el rescate de capital supera a la suscripción y esa DIFERENCIA es la ganancia (es la cuenta que muestra la tarjeta del ticker). Con la regla
@@ -110,7 +114,7 @@ function calcularResultadoInv(lista, splits){
     const ticker=tickerClave(m.ticker);
     const ym=String(m.fecha||"").slice(0,7);
     if(ym.length!==7) return;   // sin fecha usable no se puede ubicar en el tiempo
-    const cap=caja(capital, ticker), gan=caja(ganancia, ym), flu=caja(flujo, ym);
+    const cap=caja(capital, ticker), gan=caja(ganancia, ym), flu=caja(flujo, ym), cm=caja(cajaMes, ym);
     const salida=isInvSalida(m);
 
     ["ars","usd"].forEach(k=>{
@@ -141,6 +145,8 @@ function calcularResultadoInv(lista, splits){
         const devuelve=Math.min(monto, cap[k]);
         cap[k]-=devuelve;
         flu[k]-=devuelve;
+        // El capital que vuelve entra a tu bolsillo, igual que la compra lo sacó. Si la venta lleva un retiro del fondo ligado, ese retiro ya lo suma.
+        if(!conRetiro.has(m.id)) cm[k]+=devuelve;
         (devuelto[m.id] || (devuelto[m.id]={ars:0, usd:0}))[k]+=devuelve;
         let ganado=monto-devuelve;
         if(conRetiro.has(m.id)){
@@ -153,6 +159,7 @@ function calcularResultadoInv(lista, splits){
       } else {
         cap[k]+=monto;
         flu[k]+=monto;
+        if(!conDeposito.has(m.id)) cm[k]-=monto;   // comprar saca plata del bolsillo (salvo que ya reste como depósito al fondo)
       }
     });
   });
@@ -183,6 +190,7 @@ function calcularResultadoInv(lista, splits){
         if(!hayCompra || !hayVenta) return;
         caja(ganancia, ym)[k]-=sobra;
         caja(flujo, ym)[k]-=sobra;
+        caja(cajaMes, ym)[k]+=sobra;   // la pérdida ya salió de caja con la compra y la venta: se saca de acá para no restarla dos veces
         capital[t][k]-=sobra;
         eventos.push({fecha:ultima.fecha, ticker:t, moneda:k==="usd"?"USD":"ARS", ganancia:-sobra, cierre:true});
       });
@@ -198,6 +206,7 @@ function calcularResultadoInv(lista, splits){
     gananciaPorMes: redondear(ganancia),
     capitalPorTicker: redondear(capital),
     flujoPorMes: redondear(flujo),
+    cajaPorMes: redondear(cajaMes),
     capitalDevueltoPorOp: devuelto,
     reinvertidas,
     eventos
@@ -215,7 +224,9 @@ function firmaDeLista(lista){
   inv.forEach(m=>{ suma += (m.id||0) + (m.importe||0) + (m.importeUSD||0); });
   const ligadas=(lista||[]).filter(m=>m && m.origenInvId);   // un retiro ligado cambia el resultado de su venta (y su monto, si es solo por el capital)
   let sumaRet=0; ligadas.forEach(m=>{ sumaRet += (m.importe||0) + (m.importeOrig||0); });
-  return inv.length+"|"+suma+"|"+ligadas.length+"|"+sumaRet;
+  // Los depósitos y retiros del fondo también cuentan: una compra con un depósito parecido no vuelve a restar (ver emparejarFondoInversion).
+  let sumaFondo=0, nFondo=0; (lista||[]).forEach(m=>{ if(m && m.tipo==="Gasto" && (m.esAhorro||m.usaAhorro)){ nFondo++; sumaFondo += (m.id||0) + (m.importe||0) + (m.usaAhorro?1:0); } });
+  return inv.length+"|"+suma+"|"+ligadas.length+"|"+sumaRet+"|"+nFondo+"|"+sumaFondo;
 }
 function resultadoInv(lista){
   const fuente = lista || (typeof movs!=="undefined" ? movs : []);
@@ -232,19 +243,26 @@ function invalidarResultadoInv(){
 }
 
 // Ganancia (+) o pérdida (−) reconocida en un mes. Es lo que suma a ingresos o a gastos.
+// Trae además `cajaARS` / `cajaUSD`: lo que las compras y ventas de inversión suman o restan al balance (ver "BALANCE DE CAJA").
 function gananciaInvDelMes(ym, lista){
-  return resultadoInv(lista).gananciaPorMes[ym] || {ars:0, usd:0};
+  const r=resultadoInv(lista), g=r.gananciaPorMes[ym] || {ars:0, usd:0}, c=(r.cajaPorMes||{})[ym] || {ars:0, usd:0};
+  return {ars:g.ars, usd:g.usd, cajaARS:c.ars, cajaUSD:c.usd};
 }
 
 // Lo mismo para un rango de meses (el filtro por fechas de Movimientos y el año del dashboard).
 function gananciaInvEntre(desdeYM, hastaYM, lista){
-  const tabla=resultadoInv(lista).gananciaPorMes;
-  const out={ars:0, usd:0};
+  const r=resultadoInv(lista), tabla=r.gananciaPorMes, cajas=r.cajaPorMes||{};
+  const out={ars:0, usd:0, cajaARS:0, cajaUSD:0};
   Object.keys(tabla).forEach(ym=>{
     if(ym>=desdeYM && ym<=hastaYM){ out.ars+=tabla[ym].ars; out.usd+=tabla[ym].usd; }
   });
+  Object.keys(cajas).forEach(ym=>{
+    if(ym>=desdeYM && ym<=hastaYM){ out.cajaARS+=cajas[ym].ars; out.cajaUSD+=cajas[ym].usd; }
+  });
   out.ars=Math.round(out.ars*100)/100;
   out.usd=Math.round(out.usd*100)/100;
+  out.cajaARS=Math.round(out.cajaARS*100)/100;
+  out.cajaUSD=Math.round(out.cajaUSD*100)/100;
   return out;
 }
 
