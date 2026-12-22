@@ -2,7 +2,7 @@
 
 Historial de cambios de la app, del más reciente al más viejo. Se genera solo desde el historial de git con `node scripts/generar-changelog.js`.
 
-**Versión actual: v289**
+**Versión actual: v290**
 
 ## Lo más importante, por etapas
 
@@ -22,6 +22,13 @@ Historial de cambios de la app, del más reciente al más viejo. Se genera solo 
 - Detector de aumentos en gastos fijos, ventas que salen de ahorros, decimales con coma en toda la app, selector de mes compacto, calendario privado y botón "Cobrar" para el monto recuperable.
 
 ---
+
+## 22 de diciembre de 2026
+
+- **v290** · Guardar de un solo toque con el teclado abierto
+  Al apretar un botón con el teclado abierto, focusin quitaba 'escribiendo' al instante, la
+  barra volvía y el Guardar subía 62px entre mousedown y mouseup: el clic se perdía y había que
+  tocar dos veces. Ahora focusin solo agrega la clase y la barra vuelve cuando no hay un dedo apoyado.
 
 ## 16 de diciembre de 2026
 

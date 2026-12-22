@@ -12126,6 +12126,36 @@ test("la barra marca la pantalla actual, y «Más» cuando estás en una de las 
   cierto(!esCampoDeTexto({tagName:"SELECT"}) && !esCampoDeTexto({tagName:"INPUT",type:"date"}), "un selector o una fecha no abren el teclado: no esconden la barra");
 });
 
+test("Tarjeta: la 1ª cuota cae el mes siguiente a la fecha de carga (también cruzando de año)", ()=>{
+  igual(mesPrimeraCuota("2026-03-10"), "2026-04");
+  igual(mesPrimeraCuota("2026-12-31"), "2027-01", "diciembre pasa a enero del año siguiente");
+  igual(mesPrimeraCuota(""), "", "sin fecha no inventa un mes");
+  const cont=document.createElement("div");
+  cont.innerHTML='<input id="tc-fecha"><input type="month" id="tc-mes-inicio"><input type="month" id="tc-mes-inicio-frec">';
+  document.body.appendChild(cont);
+  try{
+    const f=document.getElementById("tc-fecha"), m=document.getElementById("tc-mes-inicio");
+    f.value="2026-05-20"; sincronizarMesInicioTc(); igual(m.value, "2026-06", "sigue a la fecha");
+    f.value="2026-07-02"; sincronizarMesInicioTc(); igual(m.value, "2026-08", "y la acompaña si cambia");
+    m.value="2026-12"; m.dataset.manual="1"; f.value="2026-09-01"; sincronizarMesInicioTc(); igual(m.value, "2026-12", "un mes elegido a mano no se pisa");
+    sincronizarMesInicioTc(true); igual(m.value, "2026-10", "al resetear el formulario vuelve a seguir la fecha");
+  } finally { cont.remove(); }
+});
+
+test("Tarjeta: la cuenta de la compra es el banco de la tarjeta elegida", ()=>{
+  const antes=localStorage.getItem(BANCOS_TC_KEY);
+  const cont=document.createElement("div");
+  cont.innerHTML='<select id="t-tarj"><option>Visa</option><option>Amex</option></select><select id="t-cta"><option>Efectivo</option><option>Galicia</option></select>';
+  document.body.appendChild(cont);
+  try{
+    guardarBancosTc({Visa:"Galicia"});
+    const t=document.getElementById("t-tarj"), c=document.getElementById("t-cta");
+    t.value="Visa"; cierto(aplicarBancoDeTarjeta("t-tarj","t-cta"), "la tarjeta tiene banco"); igual(c.value, "Galicia");
+    c.value="Efectivo"; t.value="Amex"; igual(aplicarBancoDeTarjeta("t-tarj","t-cta"), false, "una tarjeta sin banco no toca la cuenta"); igual(c.value, "Efectivo");
+    guardarBancosTc({Visa:"Cuenta que ya no existe"}); t.value="Visa"; igual(aplicarBancoDeTarjeta("t-tarj","t-cta"), false, "si el banco ya no está en la lista, no inventa una cuenta");
+  } finally { cont.remove(); if(antes===null) localStorage.removeItem(BANCOS_TC_KEY); else localStorage.setItem(BANCOS_TC_KEY, antes); }
+});
+
 test("tocar Guardar con el teclado abierto no mueve el botón antes de soltar (si se mueve, hay que tocar dos veces)", async ()=>{
   const inp=document.createElement("input"); inp.type="text"; const btn=document.createElement("button"); document.body.append(inp, btn);
   try{

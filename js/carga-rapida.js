@@ -395,6 +395,8 @@ function aplicarCargaRapida(r){
     crPonerSelect("tc-cuenta", r.cuenta);
     if(typeof pickCuotas==="function") pickCuotas(r.cuotas>0 ? r.cuotas : 1);
     crPonerFecha("tc-fecha", r.fecha);
+    if(typeof sincronizarMesInicioTc==="function") sincronizarMesInicioTc(true);
+    if(!r.cuenta && typeof aplicarBancoDeTarjeta==="function") aplicarBancoDeTarjeta();
     if(typeof calcCuota==="function") calcCuota();
   } else {
     crPonerMonto("inp-importe", r.importe, typeof formatearConMiles!=="undefined" ? formatearConMiles : null);
