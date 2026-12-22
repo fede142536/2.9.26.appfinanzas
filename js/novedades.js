@@ -6,6 +6,7 @@
 // que se ve o se usa; las que solo corrigen algo interno no hace falta anotarlas. Hay un test que pide que la versión actual tenga la suya.
 // Cada entrada: {v: número de versión, titulo, texto, ir: nombre de una de las acciones de NOVEDADES_IR (opcional)}.
 const NOVEDADES=[
+  {v:290, titulo:"Guardar de un solo toque", texto:"Arreglado: al cargar un movimiento con el teclado abierto había que tocar «Guardar» dos veces (el primer toque solo cerraba el teclado). Ahora guarda a la primera, en gastos, ingresos, tarjetas e inversiones."},
   {v:289, titulo:"Dólares MEP: los pesos salen del balance", texto:"Cuando cargás una compra MEP en pesos, esos pesos se descuentan del balance enseguida, sin esperar a cargar los dólares que recibiste. Al día siguiente, al completar los dólares desde el editor, la compra pasa a ser un cambio de moneda y no se descuenta dos veces."},
   {v:288, titulo:"Balance a tu medida", texto:"En Movimientos, debajo del balance, tocá «Personalizar balance»: elegís con tildes qué ingresos y qué gastos cuentan (cada categoría, lo ahorrado, las inversiones, las tarjetas…) y el número grande se arma solo con lo que dejaste tildado. Con todo tildado da lo mismo que el balance de siempre; podés apagarlo o restablecerlo cuando quieras."},
   {v:287, titulo:"Dólares: lo que pagás con ahorros va aparte", texto:"Si pagás algo con tus ahorros en dólares, ya no suma a Ingresos USD ni a Gastos USD: aparece en un mosaico propio, «De ahorros USD». Así Ingresos USD muestra solo los dólares que de verdad entraron (por ejemplo, los que compraste)."},

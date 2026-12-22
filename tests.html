@@ -12126,6 +12126,21 @@ test("la barra marca la pantalla actual, y «Más» cuando estás en una de las 
   cierto(!esCampoDeTexto({tagName:"SELECT"}) && !esCampoDeTexto({tagName:"INPUT",type:"date"}), "un selector o una fecha no abren el teclado: no esconden la barra");
 });
 
+test("tocar Guardar con el teclado abierto no mueve el botón antes de soltar (si se mueve, hay que tocar dos veces)", async ()=>{
+  const inp=document.createElement("input"); inp.type="text"; const btn=document.createElement("button"); document.body.append(inp, btn);
+  try{
+    document.body.classList.remove("escribiendo");
+    inp.focus(); cierto(document.body.classList.contains("escribiendo"), "al enfocar un campo de texto la barra se va");
+    // Apretás el botón: el campo pierde el foco y lo gana el botón. En ese momento la barra NO puede volver (el Guardar subiría y el toque se perdería).
+    document.dispatchEvent(new PointerEvent("pointerdown",{bubbles:true}));
+    btn.focus();
+    cierto(document.body.classList.contains("escribiendo"), "al pasar el foco al botón la barra tiene que quedarse como estaba");
+    document.dispatchEvent(new PointerEvent("pointerup",{bubbles:true}));
+  } finally { document.dispatchEvent(new PointerEvent("pointerup",{bubbles:true})); inp.remove(); btn.remove(); document.body.classList.remove("escribiendo"); }
+  const src=await (await fetch("js/render-comun.js")).text();
+  cierto(!/focusin[^\n]*toggle\("escribiendo"/.test(src), "focusin no puede quitar la clase: solo la pone");
+});
+
 test("la barra de abajo vuelve al guardar, al cambiar de tipo y de pantalla, aunque el campo siga enfocado", async ()=>{
   const inp=document.createElement("input"); inp.type="text"; document.body.appendChild(inp);
   try{

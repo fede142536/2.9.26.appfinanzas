@@ -762,5 +762,12 @@ function mostrarBarraDeAbajo(){
   if(esCampoDeTexto(a) && a.blur) a.blur();
   document.body.classList.remove("escribiendo");
 }
-document.addEventListener("focusin", e=>{ document.body.classList.toggle("escribiendo", esCampoDeTexto(e.target)); });
-document.addEventListener("focusout", ()=>{ setTimeout(()=>{ if(!esCampoDeTexto(document.activeElement)) document.body.classList.remove("escribiendo"); }, 120); });
+// OJO con tocar un botón con el teclado abierto: al apretarlo (mousedown) el campo pierde el foco y lo gana el botón. Si en ese instante la barra volviera, el Guardar subiría
+// 62px entre que apretás y soltás: el toque terminaría sobre otra cosa y no haría clic (había que tocar dos veces). Por eso al enfocar algo que NO es de texto no se toca la
+// barra, y solo vuelve cuando no hay un dedo apoyado (y un instante después de soltar, ya con el clic hecho).
+let punteroApoyado=false;
+const barraVuelveSiCorresponde=()=>{ if(!punteroApoyado && !esCampoDeTexto(document.activeElement)) document.body.classList.remove("escribiendo"); };
+document.addEventListener("focusin", e=>{ if(esCampoDeTexto(e.target)) document.body.classList.add("escribiendo"); });
+document.addEventListener("focusout", ()=>{ setTimeout(barraVuelveSiCorresponde, 120); });
+document.addEventListener("pointerdown", ()=>{ punteroApoyado=true; }, true);
+["pointerup","pointercancel","click"].forEach(n=>document.addEventListener(n, ()=>{ punteroApoyado=false; setTimeout(barraVuelveSiCorresponde, 150); }, true));
