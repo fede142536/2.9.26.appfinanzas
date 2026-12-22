@@ -11,9 +11,9 @@ function init(){
   const ym=currentYM();
   ["inp-fecha","inv-fecha","tc-fecha","cambio-fecha"].forEach(id=>{const el=document.getElementById(id);if(el)el.value=iso;});
   const mesInicioEl=document.getElementById("tc-mes-inicio");
-  if(mesInicioEl) mesInicioEl.value=ym;
+  if(mesInicioEl) mesInicioEl.value=addMonths(ym,1);
   const mesInicioFrecEl=document.getElementById("tc-mes-inicio-frec");
-  if(mesInicioFrecEl) mesInicioFrecEl.value=ym;
+  if(mesInicioFrecEl) mesInicioFrecEl.value=addMonths(ym,1);
   document.getElementById("exp-desde").value=ym;
   document.getElementById("exp-hasta").value=ym;
   const tcCuotasEl=document.getElementById("tc-cuotas");
@@ -35,6 +35,7 @@ function init(){
   buildCuentaSelect("tc-cuenta");
   buildCuentaSelect("cambio-cuenta");
   buildTarjetaSelect("tc-tarjeta");
+  aplicarBancoDeTarjeta();
   document.getElementById("mes-label").textContent=mesLbl(mesActual);
   renderAlertasFrecuentes();
 }
@@ -200,6 +201,8 @@ function autoSeleccionarCuenta(){
     subcatAct=document.getElementById("inp-subcat").value;
     selectCuentaId="inp-cuenta";
   }
+  // En una compra con tarjeta la cuenta es el banco de la tarjeta (si lo tiene); la predicción por categoría solo sirve cuando no hay banco.
+  if(tipo==="Tarjeta" && aplicarBancoDeTarjeta("tc-tarjeta","tc-cuenta",true)) return;
   const sugerida=predecirCuenta(tipo, catAct, subcatAct);
   if(!sugerida) return;
   const sel=document.getElementById(selectCuentaId);
@@ -459,6 +462,7 @@ function setTipo(t){
   document.getElementById("campos-gi").style.display=(t==="Gasto"||t==="Ingreso")?"block":"none";
   document.getElementById("campos-inv").style.display=t==="Inversion"?"block":"none";
   document.getElementById("campos-tc").style.display=t==="Tarjeta"?"block":"none";
+  if(t==="Tarjeta") aplicarBancoDeTarjeta();
   document.getElementById("campos-cambio").style.display=t==="Cambio"?"block":"none";
   // La card de opciones (ahorro/traspaso/frecuente/recuperable) solo aparece en Gasto
   document.getElementById("opciones-gasto").style.display=(t==="Gasto")?"":"none";
@@ -868,6 +872,36 @@ function enfocarCampoDeArriba(id){
   window.scrollTo(0,0);
 }
 
+// ── Tarjeta: 1ª cuota y banco ──
+// La 1ª cuota de una compra con tarjeta cae el mes SIGUIENTE a la fecha de carga (se paga en el resumen del mes que viene). Sigue a la fecha mientras no la hayas
+// cambiado a mano: si elegís otro mes, ese manda hasta que se resetea el formulario.
+function mesPrimeraCuota(fechaISO){
+  const ym=String(fechaISO||"").slice(0,7);
+  return /^\d{4}-\d{2}$/.test(ym) ? addMonths(ym,1) : "";
+}
+function sincronizarMesInicioTc(forzar){
+  const f=document.getElementById("tc-fecha"), v=mesPrimeraCuota(f && f.value);
+  if(!v) return;
+  ["tc-mes-inicio","tc-mes-inicio-frec"].forEach(id=>{
+    const el=document.getElementById(id); if(!el) return;
+    if(forzar){ delete el.dataset.manual; el.value=v; }
+    else if(!el.dataset.manual) el.value=v;
+  });
+  if(typeof refreshSimIfOpen==="function") refreshSimIfOpen();
+}
+// Pone en "Cuenta" el banco de la tarjeta elegida (Configuración › Tarjetas). Devuelve true si la tarjeta tiene banco y esa cuenta existe en la lista.
+function aplicarBancoDeTarjeta(idTarjeta="tc-tarjeta", idCuenta="tc-cuenta", avisar){
+  const t=document.getElementById(idTarjeta), c=document.getElementById(idCuenta);
+  if(!t || !c || typeof bancoDeTarjeta!=="function") return false;
+  const banco=bancoDeTarjeta(t.value);
+  if(!banco || ![...c.options].some(o=>o.value===banco)) return false;
+  if(c.value!==banco){
+    c.value=banco;
+    if(avisar){ c.classList.add("cuenta-sugerida-flash"); setTimeout(()=>c.classList.remove("cuenta-sugerida-flash"), 700); }
+  }
+  return true;
+}
+
 // Resetea el formulario al estado inicial para cargar otro movimiento
 function resetForm(t){
   if(typeof mostrarBarraDeAbajo==="function") mostrarBarraDeAbajo();   // recién guardaste: la barra vuelve aunque el campo siga enfocado
@@ -934,8 +968,8 @@ function resetForm(t){
     document.getElementById("tc-amount-prefix").textContent="$";
     document.getElementById("tc-fecha").value=iso;
     refrescarFechaUI("tc-fecha");
-    document.getElementById("tc-mes-inicio").value=ym;
-    document.getElementById("tc-mes-inicio-frec").value=ym;
+    sincronizarMesInicioTc(true);
+    aplicarBancoDeTarjeta();
     // Volver a vista de cuotas (no frecuente)
     document.getElementById("tc-cuotas-row").style.display="flex";
     document.getElementById("tc-frec-row").style.display="none";

@@ -2105,7 +2105,7 @@ function renderEditTcFormBase(t){
       <div>
         <div class="form-group"><label class="form-label" for="edit-tc-tarj">Tarjeta</label>
           <div class="u-row-6">
-            <select id="edit-tc-tarj" class="form-select u-flex1">
+            <select id="edit-tc-tarj" class="form-select u-flex1" onchange="aplicarBancoDeTarjeta('edit-tc-tarj','edit-tc-cuenta',true)">
               ${getTarjetas().map(nm=>`<option ${tarjetaSel===nm?'selected':''}>${escapeHtml(nm)}</option>`).join("")}
               ${tarjetaSel && !getTarjetas().includes(tarjetaSel)?`<option selected>${escapeHtml(tarjetaSel)}</option>`:""}
             </select>
@@ -2207,7 +2207,7 @@ function renderEditTcFormBase(t){
     <div class="two-col">
       <div class="form-group"><label class="form-label" for="edit-tc-tarj">Tarjeta</label>
         <div class="u-row-6">
-          <select id="edit-tc-tarj" class="form-select u-flex1">
+          <select id="edit-tc-tarj" class="form-select u-flex1" onchange="aplicarBancoDeTarjeta('edit-tc-tarj','edit-tc-cuenta',true)">
             ${getTarjetas().map(nm=>`<option ${t.tarjeta===nm?'selected':''}>${escapeHtml(nm)}</option>`).join("")}
             ${t.tarjeta && !getTarjetas().includes(t.tarjeta)?`<option selected>${escapeHtml(t.tarjeta)}</option>`:""}
           </select>

@@ -207,6 +207,7 @@ function setFechaQuick(inputId, deltaDays){
 function refrescarFechaUI(inputId){
   const input=document.getElementById(inputId);
   if(!input || !input.value) return;
+  if(inputId==="tc-fecha" && typeof sincronizarMesInicioTc==="function") sincronizarMesInicioTc();   // la 1ª cuota sigue a la fecha de carga
   const lbl=document.getElementById(inputId+"-label");
   if(lbl){
     const [y,m,d]=input.value.split("-").map(Number);
