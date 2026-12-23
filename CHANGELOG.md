@@ -2,7 +2,7 @@
 
 Historial de cambios de la app, del más reciente al más viejo. Se genera solo desde el historial de git con `node scripts/generar-changelog.js`.
 
-**Versión actual: v294**
+**Versión actual: v295**
 
 ## Lo más importante, por etapas
 
@@ -25,6 +25,11 @@ Historial de cambios de la app, del más reciente al más viejo. Se genera solo 
 
 ## 23 de diciembre de 2026
 
+- **v295** · Conciliar el mes con la plata real (diferencia, pistas y ajuste con deshacer)
+  Nuevo js/conciliar-mes.js: escribís lo que tenés a mano, la app compara con el balance del mes,
+  sugiere dónde buscar la diferencia (mismo monto, duplicados, inversiones, MEP sin liquidar, gastos
+  fijos impagos) y puede registrarla como ajuste. Se ofrece también en el cierre del mes.
+  Tests unitarios y escenario e2e.
 - **v294** · Compra de dólares MEP pendiente de liquidar (aviso, etiqueta y atajo a los dólares)
   Nuevo js/mep-pendiente.js: detecta las compras MEP en pesos sin dólares, las marca '⏳ sin liquidar'
   en la lista, muestra un aviso en Movimientos (destacado si ya pasó el día) y un atajo que abre el

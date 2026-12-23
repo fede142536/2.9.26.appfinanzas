@@ -223,6 +223,18 @@ escenario("Conciliar con la plata real: diferencia, ajuste y deshacer", async ({
   igual(await p.evaluate(() => movs.some(m => m.ajusteSaldo)), false, "deshacer saca el ajuste");
 });
 
+// 5d. Respaldo visible: con una copia vieja aparece el aviso en Movimientos; se descarta y vuelve a callar.
+escenario("Respaldo visible: aviso en Movimientos y descarte", async ({ p, sembrar }) => {
+  const hoy = new Date().toISOString().slice(0, 7);
+  await sembrar({ movs: [{ id: 1, tipo: "Gasto", cat: "Comida", subcat: "", importe: 1000, moneda: "ARS", importeOrig: null, cuenta: "", fecha: hoy + "-02", nota: "", tags: [], esAhorro: false, usaAhorro: false, traspaso: false, recuperable: 0 }] });
+  await p.evaluate(() => { localStorage.setItem("fultimobackup", new Date(Date.now() - 12 * 86400000).toISOString()); localStorage.removeItem("frespaldoavisado"); showPage("mov"); renderMovs(); });
+  await p.waitForTimeout(700);
+  const txt = await p.evaluate(() => { const el = document.getElementById("mov-respaldo-aviso"); return el.style.display === "none" ? "" : el.innerText; });
+  cierto(/Hace 12 días/.test(txt), "el aviso dice cuántos días pasaron: " + txt.slice(0, 80));
+  await tocar(p, "#mov-respaldo-aviso .cierre-x"); await p.waitForTimeout(300);
+  igual(await p.evaluate(() => document.getElementById("mov-respaldo-aviso").style.display), "none", "descartado, se oculta");
+});
+
 // 6. El balance a tu medida abre, destilda un gasto y recalcula.
 escenario("Balance a tu medida: destildar un gasto cambia el número", async ({ p, sembrar }) => {
   const ym = await hoyYM(p);

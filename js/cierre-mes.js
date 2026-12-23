@@ -118,7 +118,7 @@ function ctxDelChequeo(){
   const hoy=hoyLocal();
   let incompletos=0; try{ incompletos=registrosIncompletos(movs, tcs).length; }catch(e){ incompletos=0; }
   let conc={hayDatos:false, pendientes:0}; try{ conc=resumenConciliacion(conciliarCedears(movs)); }catch(e){ /* sin conciliación */ }
-  return {movs, tcs, mesFn:getMesMov, vencTc:leerVencTc(), hoy, metas, backupDias:diasDesde(localStorage.getItem("fultimobackup")),
+  return {movs, tcs, mesFn:getMesMov, vencTc:leerVencTc(), hoy, metas, backupDias:(typeof estadoRespaldoActual==="function" ? estadoRespaldoActual().dias : diasDesde(localStorage.getItem("fultimobackup"))),
           conciliacion:conc, conciliados:(typeof leerConciliados==="function"?leerConciliados():{}), incompletos, vencidos:vencidosSinPagar(hoy, movs, leerVencTc()), ingresosPorCobrar:ingresosFrecPorCobrar(currentYM(), hoy)};
 }
 // [AAA anio] El color de la variación dice si es buena o mala NOTICIA, no si subió: ingresos que suben = bien (verde azulado), gastos que suben = ojo (ámbar).

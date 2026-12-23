@@ -81,6 +81,7 @@
 <script src="js/repetidos.js"></script>
 <script src="js/mep-pendiente.js"></script>
 <script src="js/conciliar-mes.js"></script>
+<script src="js/respaldo-visible.js"></script>
 <script src="js/fin-de-mes.js"></script>
 <script src="js/patrimonio.js"></script>
 <script src="js/balance-personalizado.js"></script>
@@ -12236,6 +12237,21 @@ test("Conciliar el mes: diferencia, pistas y ajuste", ()=>{
   // Con el ajuste el balance pasa a coincidir
   const conAjuste=[...lista, crearAjusteConciliacion(menos, "2026-09-03", 99)];
   igual(conciliarMes({ym:"2026-08", real:50000, lista:conAjuste}).coincide, true, "después del ajuste coincide");
+});
+
+test("Respaldo visible: niveles, origen y descarte del aviso", ()=>{
+  const e=(o)=>estadoRespaldo({hayDatos:true, diasManual:Infinity, diasDrive:Infinity, driveOn:false, ...o});
+  igual(estadoRespaldo({hayDatos:false, diasManual:Infinity, diasDrive:Infinity, driveOn:false}).nivel, "nada", "sin datos no hay nada que respaldar");
+  igual([e({diasManual:3}).nivel, e({diasManual:7}).nivel, e({diasManual:8}).nivel, e({diasManual:30}).nivel, e({diasManual:31}).nivel, e({}).nivel], ["ok","ok","atencion","atencion","alerta","alerta"]);
+  igual(e({diasManual:40, diasDrive:1, driveOn:true}).nivel, "ok", "la copia de Drive reciente cuenta");
+  igual(e({diasManual:40, diasDrive:1, driveOn:true}).origen, "drive");
+  igual(e({diasManual:40, diasDrive:1, driveOn:false}).nivel, "alerta", "una copia de Drive con la opción apagada no cuenta");
+  cierto(/Todavía no hiciste ningún respaldo/.test(e({}).titulo) && /Hace 12 días/.test(e({diasManual:12}).titulo));
+  cierto(/automática en Drive/.test(e({diasManual:12}).detalle), "sugiere automatizar si Drive está apagado");
+  igual(tocaAvisoRespaldo(e({diasManual:3}), null), false, "todo en orden: sin aviso");
+  igual(tocaAvisoRespaldo(e({diasManual:12}), null), true, "8 a 30 días: aviso");
+  igual(tocaAvisoRespaldo(e({diasManual:12}), new Date().toISOString()), false, "descartado hoy: silencio");
+  igual(tocaAvisoRespaldo(e({diasManual:12}), new Date(Date.now()-4*86400000).toISOString()), true, "pasaron 3 días del descarte: vuelve");
 });
 
 test("MEP pendiente: se detectan las compras en pesos sin dólares y se destacan las de días anteriores", ()=>{
