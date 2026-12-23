@@ -1,0 +1,260 @@
+#!/usr/bin/env node
+// Pruebas "de punta a punta" en un celular emulado (Pixel 7, con pantalla táctil). A diferencia de tests.html, que prueba funciones sueltas, estas hacen lo que hace un dedo:
+// tocar un campo, escribir, tocar «Guardar», borrar, deshacer. Son las que habrían atrapado el doble toque en «Guardar» y el borrado que se llevaba el historial.
+//
+//     node scripts/e2e-movil.js            (necesita Playwright, igual que correr-tests.js)
+//
+// Sale con código 1 si algún escenario falla. Corre sin red: bloquea los CDN y las APIs externas, y arma sus propios datos (no toca los tuyos: cada escenario arranca
+// de un navegador limpio). Variables opcionales:  CHROMIUM_PATH · TIMEOUT_MS (por escenario, 30000)
+
+const http = require("http");
+const fs = require("fs");
+const path = require("path");
+
+const RAIZ = path.resolve(__dirname, "..");
+const TIMEOUT_MS = Number(process.env.TIMEOUT_MS) || 30000;
+
+function cargarPlaywright() {
+  for (const ruta of ["playwright", "/opt/node22/lib/node_modules/playwright"]) {
+    try { return require(ruta); } catch (e) { /* probar la siguiente */ }
+  }
+  console.error("Falta Playwright. Instalalo con:  npm install --no-save playwright");
+  process.exit(2);
+}
+
+const TIPOS = {
+  ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
+  ".json": "application/json", ".png": "image/png", ".jpg": "image/jpeg", ".svg": "image/svg+xml", ".ico": "image/x-icon"
+};
+
+function servirEstatico() {
+  const servidor = http.createServer((req, res) => {
+    const limpia = decodeURIComponent(req.url.split("?")[0]);
+    const archivo = path.normalize(path.join(RAIZ, limpia === "/" ? "index.html" : limpia));
+    if (!archivo.startsWith(RAIZ)) { res.writeHead(403); return res.end(); }
+    fs.readFile(archivo, (err, datos) => {
+      if (err) { res.writeHead(404); return res.end("no existe"); }
+      res.writeHead(200, { "Content-Type": TIPOS[path.extname(archivo)] || "application/octet-stream" });
+      res.end(datos);
+    });
+  });
+  return new Promise(ok => servidor.listen(0, "127.0.0.1", () => ok(servidor)));
+}
+
+const igual = (real, esperado, msg) => {
+  if (JSON.stringify(real) !== JSON.stringify(esperado)) throw new Error(`${msg}: se esperaba ${JSON.stringify(esperado)} y hay ${JSON.stringify(real)}`);
+};
+const cierto = (cond, msg) => { if (!cond) throw new Error(msg); };
+
+// ── Escenarios ──
+// Cada uno recibe {p} (la página ya cargada, con onboarding y avisos cerrados) y una función `sembrar(datos)` que recarga con datos propios.
+const ESCENARIOS = [];
+const escenario = (nombre, fn) => ESCENARIOS.push({ nombre, fn });
+
+// Toca un botón con un TOQUE REAL en el centro de donde está. Si el botón se mueve entre apretar y soltar (la barra de abajo que vuelve, un teclado que se cierra), el toque
+// cae en otro lado y no pasa nada: es justo lo que queremos detectar.
+async function tocar(p, selector) {
+  await p.evaluate(sel => { const el = document.querySelector(sel); if (el && !el.closest(".save-bar")) el.scrollIntoView({ block: "center" }); }, selector);
+  await p.waitForTimeout(150);
+  const [x, y] = await p.evaluate(sel => { const r = document.querySelector(sel).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }, selector);
+  await p.touchscreen.tap(x, y);
+}
+const hoyYM = p => p.evaluate(() => currentYM());
+const cuenta = p => p.evaluate(() => movs.length + tcs.length);
+async function abrirCargar(p, tipo) {
+  await p.evaluate(t => { document.querySelectorAll(".modal-overlay.open").forEach(o => o.classList.remove("open")); showPage("cargar"); setTipo(t); window.scrollTo(0, 0); }, tipo);
+  await p.waitForTimeout(400);
+}
+async function escribir(p, selector, texto) {
+  await p.tap(selector); await p.waitForTimeout(120);
+  await p.keyboard.type(texto); await p.waitForTimeout(120);
+}
+
+// 1. Guardar con UN solo toque, en cada tipo, con el teclado abierto.
+[
+  ["Gasto", [["#inp-importe", "1500"]]],
+  ["Ingreso", [["#inp-importe", "2500"]]],
+  ["Tarjeta", [["#tc-desc", "Netflix"], ["#tc-total", "9000"]]],
+  ["Inversion", [["#inv-importe", "10000"], ["#inv-ticker", "PG"]]]
+].forEach(([tipo, campos]) => escenario(`Guardar de un toque: ${tipo}`, async ({ p }) => {
+  await abrirCargar(p, tipo);
+  const antes = await cuenta(p);
+  for (const [sel, val] of campos) await escribir(p, sel, val);
+  cierto(await p.evaluate(() => document.body.classList.contains("escribiendo")), "con el teclado abierto la barra de abajo tiene que esconderse");
+  await tocar(p, "#btn-guardar");
+  await p.waitForTimeout(600);
+  igual((await cuenta(p)) - antes, 1, "con un solo toque tiene que guardar");
+}));
+
+// 2. Tarjeta: 1ª cuota el mes siguiente y la cuenta sigue al banco de la tarjeta.
+escenario("Tarjeta: 1ª cuota el mes siguiente y cuenta = banco de la tarjeta", async ({ p }) => {
+  const info = await p.evaluate(() => ({ tarjetas: getTarjetas(), cuentas: getCuentas(), ym: currentYM() }));
+  const banco = info.cuentas[info.cuentas.length - 1];
+  await p.evaluate(([t, b]) => guardarBancosTc({ [t]: b }), [info.tarjetas[0], banco]);
+  await abrirCargar(p, "Tarjeta");
+  await p.selectOption("#tc-tarjeta", info.tarjetas[0]);
+  igual(await p.inputValue("#tc-cuenta"), banco, "la cuenta tiene que ser el banco de la tarjeta");
+  igual(await p.inputValue("#tc-mes-inicio"), await p.evaluate(ym => addMonths(ym, 1), info.ym), "la 1ª cuota cae el mes siguiente");
+  await escribir(p, "#tc-desc", "Zapatillas"); await escribir(p, "#tc-total", "60000");
+  await tocar(p, "#btn-guardar"); await p.waitForTimeout(600);
+  const t = await p.evaluate(() => tcs[0]);
+  igual([t.cuenta, t.mesInicio], [banco, await p.evaluate(ym => addMonths(ym, 1), info.ym)], "lo guardado");
+});
+
+// 3. Editar un gasto y guardar los cambios con un toque.
+escenario("Editar un gasto: cambiar el importe y guardar", async ({ p, sembrar }) => {
+  const ym = await hoyYM(p);
+  await sembrar({ movs: [{ id: 5001, tipo: "Gasto", cat: "Comida", subcat: "Supermercado", importe: 1000, moneda: "ARS", fecha: ym + "-03", cuenta: "Efectivo", nota: "Super" }] });
+  await p.evaluate(() => { document.querySelectorAll(".modal-overlay.open").forEach(o => o.classList.remove("open")); showPage("mov"); openEditModal(5001); });
+  await p.waitForTimeout(500);
+  await p.tap("#edit-importe"); await p.fill("#edit-importe", "2750");
+  await tocar(p, "#modal-edit .edit-acciones .btn-primary");
+  await p.waitForTimeout(500);
+  igual(await p.evaluate(() => movs.find(m => m.id === 5001).importe), 2750, "el importe editado se guarda con un toque");
+});
+
+// 4. Borrar un movimiento común: doble toque de confirmación, aviso «Deshacer» y que deshacer lo devuelve.
+escenario("Borrar un gasto común y deshacerlo", async ({ p, sembrar }) => {
+  const ym = await hoyYM(p);
+  await sembrar({ movs: [{ id: 5002, tipo: "Gasto", cat: "Comida", subcat: "Supermercado", importe: 1000, moneda: "ARS", fecha: ym + "-03", cuenta: "Efectivo", nota: "Super" }] });
+  await p.evaluate(() => { document.querySelectorAll(".modal-overlay.open").forEach(o => o.classList.remove("open")); showPage("mov"); });
+  await p.waitForTimeout(600);
+  const borrar = () => p.evaluate(() => document.querySelector("tx-item .tx-swipe-bg-right").click());
+  await borrar(); await p.waitForTimeout(200);
+  igual(await p.evaluate(() => movs.length), 1, "el primer toque solo pide confirmar");
+  await borrar(); await p.waitForTimeout(500);
+  igual(await p.evaluate(() => movs.length), 0, "el segundo lo elimina");
+  cierto(await p.evaluate(() => /Deshacer/.test(document.getElementById("toast").textContent)), "tiene que aparecer el aviso con «Deshacer»");
+  await p.evaluate(() => document.querySelector("#toast .toast-accion").click()); await p.waitForTimeout(400);
+  igual(await p.evaluate(() => movs.length), 1, "Deshacer lo devuelve");
+});
+
+// 5. Gastos fijos (gasto, ingreso, tarjeta): se dan de baja desde el mes que mirás y el historial se mantiene.
+async function bajaDeFijo(p, sembrar, datos, ymBaja, porQue) {
+  await sembrar(datos);
+  await p.evaluate(ym => { document.querySelectorAll(".modal-overlay.open").forEach(o => o.classList.remove("open")); showPage("mov"); }, ymBaja);
+  await p.waitForTimeout(300);
+}
+const mesesAtras = (p, n) => p.evaluate(k => addMonths(currentYM(), -k), n);
+
+escenario("Gasto fijo con tarjeta en USD: baja sin perder el historial", async ({ p, sembrar }) => {
+  const ini = await mesesAtras(p, 3), ahora = await hoyYM(p);
+  await sembrar({ tcs: [{ id: 6001, desc: "Suscripción USD", tarjeta: "Visa", cat: "Otros", cuenta: "", moneda: "USD", total: 10, cuotasTotal: 1, mesInicio: ini, mesFin: null, frecuente: true, cambios: [], fecha: ini + "-05", nota: "" }] });
+  await p.evaluate(() => { document.querySelectorAll(".modal-overlay.open").forEach(o => o.classList.remove("open")); showPage("mov"); });
+  await p.waitForTimeout(500);
+  await p.evaluate(() => { confirmarBorrarTc(6001, currentYM()); });
+  await p.waitForSelector("#dialogo-btn-ok", { state: "visible" });
+  cierto(/baja desde/i.test(await p.evaluate(() => document.querySelector(".modal-overlay.open")?.textContent || "")), "tiene que ofrecer la baja");
+  await tocar(p, "#dialogo-btn-ok"); await p.waitForTimeout(500);
+  const t = await p.evaluate(() => tcs.find(x => x.id === 6001));
+  cierto(t, "el gasto fijo NO se tiene que borrar");
+  igual(t.mesFin, await p.evaluate(ym => addMonths(ym, -1), ahora), "queda dado de baja desde este mes");
+  cierto(await p.evaluate(([x, ym]) => getCuotaEnMes(x, ym) > 0, [t, await mesesAtras(p, 2)]), "los meses anteriores siguen en el historial");
+});
+
+escenario("Gasto e ingreso fijos: baja desde el mes que se mira", async ({ p, sembrar }) => {
+  const ini = await mesesAtras(p, 3), ahora = await hoyYM(p);
+  await sembrar({ movs: [
+    { id: 6002, tipo: "Gasto", cat: "Servicios", importe: 5000, moneda: "ARS", fecha: ini + "-05", frecuente: true, mesInicio: ini, mesFin: null },
+    { id: 6003, tipo: "Ingreso", cat: "Alquiler", importe: 300000, moneda: "ARS", fecha: ini + "-05", frecuente: true, mesInicio: ini, mesFin: null }
+  ] });
+  await p.evaluate(() => { document.querySelectorAll(".modal-overlay.open").forEach(o => o.classList.remove("open")); showPage("mov"); });
+  await p.waitForTimeout(400);
+  for (const id of [6002, 6003]) {
+    await p.evaluate(([i, ym]) => { borrarMov(i, null, ym); }, [id, ahora]);
+    await p.waitForSelector("#dialogo-btn-ok", { state: "visible" });
+    await tocar(p, "#dialogo-btn-ok"); await p.waitForTimeout(400);
+  }
+  const fin = await p.evaluate(() => movs.map(m => [m.id, m.mesFin]));
+  const esperado = await p.evaluate(ym => addMonths(ym, -1), ahora);
+  igual(fin, [[6002, esperado], [6003, esperado]], "los dos quedan dados de baja, sin borrarse");
+});
+
+escenario("Compra en cuotas: el aviso dice que se va entera y cancelar no borra", async ({ p, sembrar }) => {
+  const ini = await mesesAtras(p, 2);
+  await sembrar({ tcs: [{ id: 6004, desc: "Celular", tarjeta: "Visa", cat: "Otros", cuenta: "", moneda: "ARS", total: 120000, cuotasTotal: 6, mesInicio: ini, mesFin: null, frecuente: false, cambios: [], fecha: ini + "-20", nota: "" }] });
+  await p.evaluate(() => { document.querySelectorAll(".modal-overlay.open").forEach(o => o.classList.remove("open")); showPage("mov"); confirmarBorrarTc(6004, currentYM()); });
+  await p.waitForSelector("#dialogo-btn-cancelar", { state: "visible" });
+  cierto(/6 cuotas/.test(await p.evaluate(() => document.querySelector(".modal-overlay.open").textContent)), "el aviso nombra las 6 cuotas");
+  await tocar(p, "#dialogo-btn-cancelar"); await p.waitForTimeout(400);
+  igual(await p.evaluate(() => tcs.length), 1, "cancelar no borra nada");
+});
+
+// 5b. Compra de dólares MEP: se carga con los pesos, queda «sin liquidar» con su aviso, y al cargar los dólares pasa a ser un cambio.
+escenario("Compra MEP: pesos hoy, dólares después (aviso, etiqueta y conversión)", async ({ p }) => {
+  await abrirCargar(p, "Inversion");
+  await p.evaluate(() => { document.getElementById("inv-mep").checked = true; });
+  await escribir(p, "#inv-importe", "10000"); await escribir(p, "#inv-ticker", "AL30");
+  await tocar(p, "#btn-guardar"); await p.waitForTimeout(600);
+  const inv = await p.evaluate(() => movs.find(m => m.tipo === "Inversion"));
+  cierto(inv && inv.mep === true && inv.importe === 10000, "la compra MEP se guardó con los pesos");
+  await p.evaluate(() => { document.querySelectorAll(".modal-overlay.open").forEach(o => o.classList.remove("open")); showPage("mov"); });
+  await p.waitForTimeout(700);
+  cierto(/SIN LIQUIDAR/.test(await p.evaluate(() => document.getElementById("tx-list").innerText)), "la fila tiene que decir «sin liquidar»");
+  cierto(await p.evaluate(() => document.getElementById("mov-mep-aviso").style.display !== "none"), "tiene que aparecer el aviso en Movimientos");
+  await tocar(p, "#mov-mep-aviso .btn-sm"); await p.waitForSelector("#edit-mep-usd", { state: "visible" }); await p.waitForTimeout(500);
+  cierto(await p.evaluate(() => document.activeElement && document.activeElement.id === "edit-mep-usd"), "el atajo lleva directo al campo de dólares");
+  await p.keyboard.type("6.5");
+  await tocar(p, "#modal-edit .edit-acciones .btn-primary"); await p.waitForTimeout(700);
+  const r = await p.evaluate(() => ({ inv: movs.filter(m => m.tipo === "Inversion").length, sale: movs.find(m => m.cambioPata === "sale"), entra: movs.find(m => m.cambioPata === "entra"), aviso: document.getElementById("mov-mep-aviso").style.display }));
+  igual(r.inv, 0, "deja de ser inversión");
+  igual([r.sale && r.sale.importe, r.entra && r.entra.importeOrig], [10000, 6.5], "pesos que salen y dólares que entran");
+  igual(r.aviso, "none", "el aviso desaparece");
+});
+
+// 6. El balance a tu medida abre, destilda un gasto y recalcula.
+escenario("Balance a tu medida: destildar un gasto cambia el número", async ({ p, sembrar }) => {
+  const ym = await hoyYM(p);
+  await sembrar({ movs: [
+    { id: 7001, tipo: "Ingreso", cat: "Sueldo", importe: 2000000, moneda: "ARS", fecha: ym + "-02" },
+    { id: 7002, tipo: "Gasto", cat: "Supermercado", importe: 300000, moneda: "ARS", fecha: ym + "-03" },
+    { id: 7003, tipo: "Gasto", cat: "Casa", importe: 700000, moneda: "ARS", fecha: ym + "-04" }
+  ] });
+  await p.evaluate(() => { document.querySelectorAll(".modal-overlay.open").forEach(o => o.classList.remove("open")); showPage("mov"); });
+  await p.waitForTimeout(700);
+  await tocar(p, ".bal-pers-btn"); await p.waitForTimeout(500);
+  const marcar = clave => p.evaluate(c => { const f = [...document.querySelectorAll("#balpers-body label.balpers-fila")].find(l => l.textContent.includes(c)); f.querySelector("input[type=checkbox]").click(); }, clave);
+  await marcar("Supermercado"); await p.waitForTimeout(300);
+  await p.evaluate(() => cerrarBalancePers()); await p.waitForTimeout(2000);
+  cierto(/1\.300\.000/.test(await p.evaluate(() => document.getElementById("page-mov").innerText)), "el balance tiene que ser 2.000.000 − 700.000 = 1.300.000");
+});
+
+// ── Ejecución ──
+(async () => {
+  const { chromium, devices } = cargarPlaywright();
+  const servidor = await servirEstatico();
+  const base = `http://127.0.0.1:${servidor.address().port}/index.html`;
+  const local = "/opt/pw-browsers/chromium";
+  const executablePath = process.env.CHROMIUM_PATH || (fs.existsSync(local) ? local : undefined);
+  const navegador = await chromium.launch({ executablePath });
+  let fallos = 0;
+  for (const { nombre, fn } of ESCENARIOS) {
+    const ctx = await navegador.newContext({ ...devices["Pixel 7"] });
+    const p = await ctx.newPage();
+    p.setDefaultTimeout(TIMEOUT_MS);
+    const errores = [];
+    p.on("pageerror", e => errores.push(e.message));
+    // Sin red externa: los CDN y las APIs (inflación, cotizaciones) se cortan para que corra igual en cualquier lado.
+    await p.route(u => !u.href.startsWith("http://127.0.0.1"), r => r.abort());
+    await p.addInitScript(() => { localStorage.setItem("fonboarded", "1"); localStorage.setItem("fultimobackup", new Date().toISOString()); localStorage.setItem("fnovvisto", "9999"); });
+    const cargar = async () => { await p.goto(base); await p.waitForTimeout(1200); };
+    // Recarga con datos propios: se escriben en el almacenamiento como los guardaría la app y se vuelve a arrancar.
+    const sembrar = async ({ movs: m = [], tcs: t = [] }) => {
+      await p.evaluate(([mm, tt]) => { localStorage.setItem("fmovs3", JSON.stringify(mm)); localStorage.setItem("ftcs3", JSON.stringify(tt)); }, [m, t]);
+      await p.reload(); await p.waitForTimeout(1200);
+    };
+    try {
+      await cargar();
+      await fn({ p, sembrar });
+      if (errores.length) throw new Error("errores de JavaScript en la página: " + errores.join(" | "));
+      console.log(`✓ ${nombre}`);
+    } catch (e) {
+      fallos++;
+      console.error(`✕ ${nombre}\n    ${String(e.message).split("\n")[0]}`);
+    } finally { await ctx.close(); }
+  }
+  await navegador.close();
+  servidor.close();
+  console.log(fallos ? `\n${fallos} de ${ESCENARIOS.length} escenarios fallaron` : `\n✓ ${ESCENARIOS.length} escenarios pasaron`);
+  process.exit(fallos ? 1 : 0);
+})();
