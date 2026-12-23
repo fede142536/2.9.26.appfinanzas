@@ -108,6 +108,17 @@ function balancePersParaVista(lista, ganInv, tcsPeriodo){
   return {activo:sel.on, ...r};
 }
 
+// El balance a tu medida de un mes puntual (lo usa «Conciliar con mi plata real» para comparar contra el mismo número que ves en Movimientos). null si no lo estás usando.
+function balancePersDelMes(ym){
+  const sel=leerBalancePers();
+  if(!sel.on) return null;
+  const lista=getMesMov(ym)||[];
+  const cats=balancePersCategorias(movs);
+  const tcsMes=typeof getTcMovsEnMes==="function" ? getTcMovsEnMes(ym) : [];
+  const r=balancePersCalcular(balancePersItems(lista, gananciaInvDelMes(ym, movs), tcsMes, cats.ing, cats.gas), sel);
+  return {total:r.total, tildados:r.tildados, cantidad:r.cantidad};
+}
+
 // ── La hoja ──
 function abrirBalancePers(){
   if(!balancePersFoto) return;

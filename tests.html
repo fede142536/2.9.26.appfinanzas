@@ -12268,6 +12268,13 @@ test("Balance a tu medida: los FCI se pueden sumar y vienen apagados", ()=>{
   cierto(r.ingresos.some(i=>i.clave==="x:fci" && i.monto===8000), "un rescate neto es un ingreso");
 });
 
+test("Conciliar: con balance a tu medida compara contra Mi balance", ()=>{
+  const lista=[{id:1,tipo:"Ingreso",cat:"Sueldo",importe:100000,moneda:"ARS",fecha:"2026-08-01"}, {id:2,tipo:"Gasto",cat:"Comida",importe:30000,moneda:"ARS",fecha:"2026-08-10"}];
+  const c=conciliarMes({ym:"2026-08", real:20000, lista, personal:{total:20000, tildados:3, cantidad:4}});
+  igual([c.app, c.dif, c.coincide], [20000, 0, true], "usa el número de Mi balance");
+  igual(conciliarMes({ym:"2026-08", real:20000, lista}).app, 70000, "sin balance a medida, el de siempre");
+});
+
 test("MEP pendiente: se detectan las compras en pesos sin dólares y se destacan las de días anteriores", ()=>{
   const compra=(id,fecha,extra)=>({id,tipo:"Inversion",cat:"Bonos",subcat:"Bonos Compra",ticker:"AL30",mep:true,importe:10000,importeUSD:0,moneda:"ARS",fecha,...extra});
   const lista=[

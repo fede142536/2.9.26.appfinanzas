@@ -2,7 +2,7 @@
 
 Historial de cambios de la app, del más reciente al más viejo. Se genera solo desde el historial de git con `node scripts/generar-changelog.js`.
 
-**Versión actual: v296**
+**Versión actual: v297**
 
 ## Lo más importante, por etapas
 
@@ -25,6 +25,7 @@ Historial de cambios de la app, del más reciente al más viejo. Se genera solo 
 
 ## 23 de diciembre de 2026
 
+- **v297** · FCI en el balance a tu medida (renglón opcional, destildado por defecto)
 - **v296** · Respaldo siempre a la vista (aviso en Movimientos, estado unificado archivo + Drive)
   Nuevo js/respaldo-visible.js: un solo estado que combina el backup en archivo y la copia automática en
   Drive (ok hasta 7 días, aviso de 8 a 30, alerta después). Aviso en Movimientos con 'Hacer backup' y
