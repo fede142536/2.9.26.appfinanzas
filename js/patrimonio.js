@@ -11,6 +11,15 @@
 //     que está invertido (eso ya figura en su parte).
 // Los dólares se pasan a pesos con el dólar que elijas (por defecto, el de tu último cambio).
 
+// «Balance»: tu patrimonio es lo invertido (fondos e inversiones) más el balance que ves en Movimientos, el de «Mi balance» si lo usás. «Cuentas»: en lugar del balance, los saldos reales de cada cuenta (Saldo por cuenta).
+const PAT_MODO_KEY="fpatmodo";
+const leerModoPatrimonio=()=>localStorage.getItem(PAT_MODO_KEY)==="cuentas" ? "cuentas" : "balance";
+// El balance de un mes tal como lo ves en Movimientos: «Mi balance» si lo usás, si no el de siempre.
+function balanceDelMesParaPatrimonio(ym){
+  const pers=typeof balancePersDelMes==="function" ? balancePersDelMes(ym) : null;
+  if(pers) return pers.total;
+  return Math.round(resumenDePeriodo(getMesMov(ym)||[], gananciaInvDelMes(ym, movs)).disponible*100)/100;
+}
 const PAT_DOLAR_KEY="fdolarpat";   // {valor, fecha}: el dólar con el que se suma todo en pesos (preferencia)
 
 // Pura. Dólares billete a mano: entradas − salidas en USD (gastos, depósitos a un fondo) + lo que
@@ -66,13 +75,14 @@ function calcularPatrimonio(d){
       return {ticker:p.ticker||t, ars:p.usd?0:r2(p.valorActual), usd:p.usd?r2(p.valorActual):0, aPrecioHoy:true};
     return {ticker:(p&&p.ticker)||t, ars:r2(c.ars), usd:r2(c.usd), aPrecioHoy:false};
   }).filter(i=>i.ars>=0.01 || i.usd>=0.01).sort((a,b)=>(b.ars+b.usd*(d.dolar||0))-(a.ars+a.usd*(d.dolar||0)));
-  const usdMano=dolaresAMano(lista);
+  // Dólares a mano nunca da menos que cero: un negativo quiere decir que falta cargar una entrada, no que debas dólares.
+  const usdBruto=dolaresAMano(lista), usdMano=Math.max(0, usdBruto);
   const suma=(arr,k)=>r2(arr.reduce((s,x)=>s+(x[k]||0),0));
   const partes={
     cuentas:{ars:suma(cuentas,"ars"), usd:0, detalle:cuentas, sinSaldo:d.sinSaldo||[]},
     fondos:{ars:suma(fondos,"ars"), usd:suma(fondos,"usd"), detalle:fondos},
     inversiones:{ars:suma(inversiones,"ars"), usd:suma(inversiones,"usd"), detalle:inversiones},
-    dolares:{ars:0, usd:usdMano}
+    dolares:{ars:0, usd:usdMano, faltante:usdBruto<0?r2(-usdBruto):0}
   };
   const totalARS=r2(Object.values(partes).reduce((s,p)=>s+p.ars,0));
   const totalUSD=r2(Object.values(partes).reduce((s,p)=>s+p.usd,0));
@@ -108,9 +118,12 @@ function cuentasParaPatrimonio(){
   return {cuentas, sinSaldo};
 }
 function patrimonioActual(){
-  const {cuentas, sinSaldo}=cuentasParaPatrimonio();
+  const modo=leerModoPatrimonio();
+  const {cuentas, sinSaldo}=modo==="balance"
+    ? {cuentas:[{cuenta:"Balance de "+mesLbl(currentYM()).split(" ")[0], saldo:balanceDelMesParaPatrimonio(currentYM())}], sinSaldo:[]}
+    : cuentasParaPatrimonio();
   const dolar=leerDolarPatrimonio();
-  return {...calcularPatrimonio({lista:movs, cuentas, sinSaldo, vals:valoresFondos, precios:preciosActuales, splits:splitsInv, hoy:hoyLocal(), dolar:dolar?dolar.valor:null}), dolarInfo:dolar};
+  return {...calcularPatrimonio({lista:movs, cuentas, sinSaldo, vals:valoresFondos, precios:preciosActuales, splits:splitsInv, hoy:hoyLocal(), dolar:dolar?dolar.valor:null}), dolarInfo:dolar, modo};
 }
 
 // ── Tarjeta del Dashboard ──
@@ -172,11 +185,20 @@ function pintarPatrimonio(){
       <button type="button" class="btn-sm" onclick="guardarDolarPatrimonio()">Usar</button>
     </div>
     <div class="pat-nota" style="margin:-4px 2px 10px">${dol ? (dol.origen==="cambio" ? `Es el de tu último cambio (${escapeHtml(fmtDiaMes(dol.fecha))}). Podés poner el de hoy.` : `Lo pusiste vos${dol.fecha?` el ${escapeHtml(fmtDiaMes(dol.fecha))}`:""}.`) : "Sin cambios de moneda cargados no sé a cuánto está: escribilo."}</div>
-    ${seccion("🏦","Cuentas", P.cuentas, cuentasF, sinSaldo || (P.cuentas.detalle.length ? "Saldo de hoy de cada cuenta, a partir del saldo real que cargaste." : ""))}
+    <div class="pat-modo" role="group" aria-label="Cómo calcular lo que tenés a mano"><span class="txt-xs txt-muted">Lo que tenés a mano:</span>
+      <button type="button" class="btn-sm${p.modo==="balance"?" pat-modo-on":""}" aria-pressed="${p.modo==="balance"}" onclick="elegirModoPatrimonio('balance')">Mi balance</button>
+      <button type="button" class="btn-sm${p.modo==="cuentas"?" pat-modo-on":""}" aria-pressed="${p.modo==="cuentas"}" onclick="elegirModoPatrimonio('cuentas')">Saldo de cuentas</button></div>
+    ${p.modo==="balance"
+      ? seccion("💰","Balance actual", P.cuentas, cuentasF, "Es el balance de este mes que ves en Movimientos"+(typeof balancePersDelMes==="function"&&balancePersDelMes(currentYM())?" (el de «Mi balance»)":"")+". Incluye lo que te quedó de meses anteriores si lo cargás como «Resto mes pasado».")
+      : seccion("🏦","Cuentas", P.cuentas, cuentasF, sinSaldo || (P.cuentas.detalle.length ? "Saldo de hoy de cada cuenta, a partir del saldo real que cargaste." : ""))}
     ${seccion("🐷","Fondos de ahorro", P.fondos, fondosF, P.fondos.detalle.some(f=>!f.aValorActual) ? "Los que dicen «lo aportado» no tienen valor actual cargado: cargalo en Ahorros para verlos a precio de hoy." : "")}
     ${seccion("📈","Inversiones", P.inversiones, invF, "Las que no son parte de un fondo de ahorro (esas ya están en el fondo).")}
-    ${seccion("💵","Dólares a mano", P.dolares, "", "Los que entraron menos los que salieron, sin lo guardado en un fondo ni lo invertido.")}
+    ${seccion("💵","Dólares a mano", P.dolares, "", "Los que entraron menos los que salieron, sin lo guardado en un fondo ni lo invertido."+(P.dolares.faltante>0?` Da negativo (−USD ${fmtNum2(P.dolares.faltante)}): falta cargar una entrada en dólares; no se resta del patrimonio.`:""))}
     <button type="button" class="btn-sm" style="width:100%;margin-top:10px" onclick="cerrarPatrimonio();abrirPatrimonioEvolucion()">📈 Ver cómo evolucionó mes a mes</button>`;
+}
+function elegirModoPatrimonio(modo){
+  guardarPreferencia(PAT_MODO_KEY, modo==="cuentas"?"cuentas":"balance");
+  pintarPatrimonio(); renderPatrimonioCard();
 }
 function guardarDolarPatrimonio(){
   const el=document.getElementById("pat-dolar-input");

@@ -294,6 +294,24 @@ escenario("Efectivo: sacar del banco no cambia el balance y avisa si queda negat
   cierto(/−\$?\s?20\.000/.test(await p.evaluate(() => document.getElementById("mov-efectivo-aviso").innerText)), "avisa que el efectivo da −$20.000");
 });
 
+// 5h. «Mi balance» manda también en el Resumen y en el patrimonio (balance + inversiones), y los dólares nunca restan.
+escenario("Resumen y patrimonio usan Mi balance; dólares a mano no da negativo", async ({ p, sembrar }) => {
+  const ym = new Date().toISOString().slice(0, 7);
+  const base = { subcat: "", moneda: "ARS", importeOrig: null, cuenta: "", tags: [], esAhorro: false, usaAhorro: false, traspaso: false, recuperable: 0, nota: "" };
+  await sembrar({ movs: [
+    { ...base, id: 1, tipo: "Ingreso", cat: "Sueldo", importe: 100000, fecha: ym + "-01" },
+    { ...base, id: 2, tipo: "Gasto", cat: "Comida", importe: 30000, fecha: ym + "-02" },
+    { ...base, id: 3, tipo: "Gasto", cat: "Viajes", importe: 72500, moneda: "USD", importeOrig: 50, fecha: ym + "-03" }
+  ] });
+  await p.evaluate(() => { localStorage.setItem("fbalpers", JSON.stringify({ on: true, v: { "g:Comida": false, "g:Viajes": false } })); showPage("dash"); renderDashResumen(); });
+  await p.waitForTimeout(700);
+  const r = await p.evaluate(() => ({ titular: document.getElementById("dash-headline").innerText, sub: document.getElementById("dash-headline-sub").innerText, pat: patrimonioActual() }));
+  cierto(/\$100K/.test(r.titular), "el titular usa Mi balance ($100K): " + r.titular);
+  cierto(/Mi balance/.test(r.sub), "avisa que es el de Mi balance");
+  igual([r.pat.modo, r.pat.partes.cuentas.ars, r.pat.partes.dolares.usd], ["balance", 100000, 0], "el patrimonio suma Mi balance y los dólares no restan");
+  igual(r.pat.totalARS, 100000, "sin fondos ni inversiones, el patrimonio es el balance");
+});
+
 // 6. El balance a tu medida abre, destilda un gasto y recalcula.
 escenario("Balance a tu medida: destildar un gasto cambia el número", async ({ p, sembrar }) => {
   const ym = await hoyYM(p);
