@@ -31,9 +31,10 @@ const saldoCalculadoDelMes=(lista, ganInv)=>resumenDePeriodo(lista||[], ganInv||
 //   ym: "YYYY-MM" · real: lo que tenés · lista: movimientos del mes (con los frecuentes ya expandidos) · ganInv: resultado de inversiones del mes
 //   extra: {mepSinLiquidar:n, frecuentesImpagos:{total, items:[desc]}} (opcional, datos que arma quien llama)
 // dif = real − app. Negativa: tenés MENOS de lo que la app calcula (falta cargar un gasto, o hay un ingreso que no entró). Positiva: tenés MÁS (falta un ingreso, o hay un gasto de más).
-function conciliarMes({ym, real, lista, ganInv, extra}){
+function conciliarMes({ym, real, lista, ganInv, extra, personal}){
   const rp=saldoCalculadoDelMes(lista, ganInv);
-  const app=r2cn(rp.disponible);
+  // Si usás «Mi balance» (balance a tu medida), se compara contra ESE número: es el que ves en Movimientos. Lo que destildaste ya lo decidiste vos, así que no se sugiere como pista.
+  const app=r2cn(personal ? personal.total : rp.disponible);
   const dif=r2cn(real-app);
   const hay=Math.abs(dif)>=CONCIL_TOL;
   const pistas=[];
@@ -57,12 +58,12 @@ function conciliarMes({ym, real, lista, ganInv, extra}){
       detalle:`${escapeHtml(g[0].cat||"Movimiento")} el ${escapeHtml(String(g[0].fecha||"").slice(5,10).split("-").reverse().join("/"))}, mismo monto y misma categoría. Si es un error, borrá uno.`, accion:"Ver"}));
   }
   // 3. Lo que NO es plata a mano aunque lo hayas movido: inversiones en el broker, compras MEP sin liquidar.
-  if(Math.abs(rp.inversionNeta||0)>=1) pistas.push({id:"inversiones", titulo:`El balance ${rp.inversionNeta<0?"descuenta":"suma"} ${fmtS(Math.abs(rp.inversionNeta))} por cedears, acciones y dólares MEP`,
+  if(!personal && Math.abs(rp.inversionNeta||0)>=1) pistas.push({id:"inversiones", titulo:`El balance ${rp.inversionNeta<0?"descuenta":"suma"} ${fmtS(Math.abs(rp.inversionNeta))} por cedears, acciones y dólares MEP`,
     detalle:rp.inversionNeta<0 ? "Es plata que pasó a tu broker: si la contás como «a mano», la diferencia puede venir de acá." : "Es plata que volvió del broker a tu bolsillo: si todavía no la retiraste, la diferencia puede venir de acá."});
   if(extra && extra.mepSinLiquidar>0) pistas.push({id:"mep", titulo:`${extra.mepSinLiquidar} ${extra.mepSinLiquidar===1?"compra":"compras"} de dólares MEP sin liquidar`, detalle:"Los pesos ya salieron del balance; los dólares no están cargados todavía."});
   if(hay && dif>0 && extra && extra.frecuentesImpagos && extra.frecuentesImpagos.total>0) pistas.push({id:"fijos", titulo:`Gastos fijos sin marcar como pagados: ${fmtS(extra.frecuentesImpagos.total)}`,
     detalle:"Cuentan en el balance aunque no los hayas pagado todavía. Si seguís sin pagarlos, ahí está parte de lo que te sobra."+(extra.frecuentesImpagos.items&&extra.frecuentesImpagos.items.length?` (${extra.frecuentesImpagos.items.slice(0,3).map(escapeHtml).join(", ")})`:"")});
-  return {ym, app, real:r2cn(real), dif, coincide:!hay, ingresos:rp.ingresos, gastos:rp.gastos, pistas};
+  return {ym, app, real:r2cn(real), dif, coincide:!hay, ingresos:rp.ingresos, gastos:rp.gastos, pistas, personal:personal||null};
 }
 
 // El movimiento de ajuste que deja el balance igual a lo que tenés. Se fecha al último día del mes si ya terminó, o hoy si el mes está en curso. Pura.
@@ -87,7 +88,7 @@ function calcularConciliarActual(){
   const campo=document.getElementById("concil-real");
   const real=typeof leerSaldoEscrito==="function" ? leerSaldoEscrito(campo && campo.value) : parseFloat(String(campo&&campo.value||"").replace(/\./g,"").replace(",","."));
   if(real===null || real===undefined || !isFinite(real)) return null;
-  return conciliarMes({ym, real, lista:getMesMov(ym)||[], ganInv:gananciaInvDelMes(ym, movs), extra:datosExtraConciliar(ym)});
+  return conciliarMes({ym, real, lista:getMesMov(ym)||[], ganInv:gananciaInvDelMes(ym, movs), extra:datosExtraConciliar(ym), personal:(typeof balancePersDelMes==="function"?balancePersDelMes(ym):null)});
 }
 function abrirConciliarMes(ym){
   conciliarYM=/^\d{4}-\d{2}$/.test(String(ym||"")) ? ym : (typeof mesActual==="string" && mesActual ? mesActual : currentYM());
@@ -101,8 +102,10 @@ function renderConciliarMes(){
   const ym=conciliarYM;
   const rp=saldoCalculadoDelMes(getMesMov(ym)||[], gananciaInvDelMes(ym, movs));
   const hecho=leerConciliados()[ym];
+  const pers=(typeof balancePersDelMes==="function") ? balancePersDelMes(ym) : null;
   body.innerHTML=`<p class="txt-xs txt-muted" style="margin:0 2px 10px;line-height:1.45">Contá lo que tenés <strong>a mano</strong> (cuentas y efectivo, sin los fondos de ahorro ni lo invertido) y la app lo compara con lo que calcula para <strong>${escapeHtml(mesLbl(ym))}</strong>.</p>
-    <div class="concil-fila"><span>La app calcula</span><strong class="num">${fmtS(rp.disponible)}</strong></div>
+    <div class="concil-fila"><span>${pers?"Mi balance (a tu medida)":"La app calcula"}</span><strong class="num">${fmtS(pers?pers.total:rp.disponible)}</strong></div>
+    ${pers?`<p class="txt-xs txt-muted" style="margin:6px 2px 0;line-height:1.45">Estás usando tu balance a tu medida (${pers.tildados} de ${pers.cantidad} conceptos tildados): se compara contra ese número. Si querés ver otra cuenta, cambiá los conceptos en «⚙️ Personalizar balance».</p>`:""}
     ${hecho?`<p class="txt-xs txt-muted" style="margin:6px 2px">Última vez: tenías ${fmtS(hecho.real)} (${escapeHtml(String(hecho.fecha).slice(0,10).split("-").reverse().join("/"))})${hecho.ajustado?" · diferencia registrada como ajuste":""}.</p>`:""}
     <div class="form-group" style="margin-top:12px"><label class="form-label" for="concil-real">Lo que tenés realmente</label>
       <div class="amount-wrap"><span class="amount-prefix">$</span><input type="text" id="concil-real" class="form-input amount-input" inputmode="decimal" placeholder="0" autocomplete="off" oninput="previsualizarConciliar()"></div></div>
