@@ -752,7 +752,7 @@ class TxItem extends HTMLElement{
     });
     bgRight.addEventListener("click", (e)=>{
       if(isTc) confirmarBorrarTc(m.id, String(m.fecha||"").slice(0,7));
-      else borrarMov(m.id, e.currentTarget); // mismo botón: respeta el doble-toque de confirmación
+      else borrarMov(m.id, e.currentTarget, String(m.fecha||"").slice(0,7)); // mismo botón: respeta el doble-toque de confirmación
     });
     // Badge de pago/impago de un gasto frecuente (ver construirCuerpoTxItem): no es un
     // onclick="" embebido en el HTML (esta fila ya se sacó de ese patrón, ver el badge de
@@ -1742,7 +1742,7 @@ function renderMovs(){
   ultimaClaveLista=claveLista;
   renderTxListaLazy(show);
 }
-async function borrarMov(id, btn){
+async function borrarMov(id, btn, ymVisto){
   const m=movs.find(x=>x.id===id);
   // Un cambio de moneda son DOS movimientos ligados (los pesos que salen y los dólares que
   // entran). Borrar uno solo deja la mitad huérfana y descuadra el balance para siempre, así
@@ -1761,24 +1761,10 @@ async function borrarMov(id, btn){
     renderMovs();
     return;
   }
-  // Si es un gasto frecuente, en lugar de borrar todo el historial, ofrecemos darlo de baja
-  // desde el MES QUE EL USUARIO ESTÁ VIENDO (mesActual), no el calendario real
+  // Un gasto o ingreso frecuente es UN registro que se repite todos los meses: eliminarlo desde un mes se llevaría también los anteriores. Misma regla que en las tarjetas
+  // (ver eliminarFrecuente): se da de baja desde el mes que mirás y el historial se mantiene.
   if(m && m.frecuente){
-    const mesDeBaja=mesActual; // usa el mes seleccionado en la pestaña Movs
-    if(await mostrarConfirm(`Este es un ${nombreFrecuente(m)} mensual.\n\n¿Querés darlo de baja desde ${mesLbl(mesDeBaja)}? (los meses anteriores se mantienen)\n\nCancelar = eliminarlo por completo, incluyendo todos los meses anteriores.`, {textoOk:"Dar de baja", textoCancelar:"Eliminar todo"})){
-      // mesFin es el último mes INCLUIDO. Para "dar de baja desde X", mesFin = mes anterior a X.
-      const revertirBaja=capturarCampos([m], ["mesFin"]);
-      m.mesFin = addMonths(mesDeBaja, -1);
-      save();
-      ofrecerDeshacerCambio(`${nombreFrecuente(m)[0].toUpperCase()+nombreFrecuente(m).slice(1)} dado de baja desde ${mesLbl(mesDeBaja)} ✓`, revertirBaja);
-      renderMovs();
-      return;
-    }
-    // Si dijo cancelar, ofrecemos borrado total con segunda confirmación
-    if(!await mostrarConfirm(`⚠️ Vas a eliminar el ${nombreFrecuente(m)} y todos sus meses (incluyendo el historial). ¿Confirmás?`, {textoOk:"Eliminar todo", peligroso:true})) return;
-    eliminarConDeshacer("mov", x=>x.id===id, m.tipo==="Ingreso" ? "Ingreso frecuente eliminado" : "Gasto frecuente eliminado");
-    renderMovs();
-    return;
+    return eliminarFrecuente("mov", m, ymVisto);
   }
   // Confirmación con doble toque para movimientos normales
   if(btn && btn.dataset.confirm!=="1"){
@@ -1797,47 +1783,65 @@ async function borrarMov(id, btn){
   eliminarConDeshacer("mov", x=>x.id===id || x.origenInvId===id || x.origenIngresoId===id || x.devolucionDeId===id, ligados ? "Eliminado junto con su movimiento del fondo" : conDevolucion ? "Gasto eliminado junto con su devolución" : "Movimiento eliminado");
   renderMovs();
 }
-// Borrar una compra con tarjeta. Una compra es UN registro que se reparte en meses: si es de un gasto fijo (frecuente) o de varias cuotas, "eliminar" desde un mes se llevaba también todos los
-// meses anteriores y el historial quedaba distinto. Por eso:
-//  · fijo mensual → se ofrece darlo de baja DESDE el mes que estás viendo (los anteriores se mantienen), igual que un gasto frecuente común; eliminarlo entero queda como segunda opción;
-//  · en cuotas → se avisa que se borra la compra entera y de qué meses a qué meses;
-//  · una sola cuota → como siempre.
-// Todo lo que se borra va a la papelera (Configuración) y a "Deshacer".
+// ── Eliminar algo FRECUENTE (gasto, ingreso o tarjeta): una sola regla para los tres ──
+// Un frecuente es UN registro que se repite todos los meses. Eliminarlo "desde un mes" se llevaba también los meses anteriores y el historial quedaba distinto. Por eso:
+//  · se ofrece darlo de baja DESDE el mes que estás viendo (`mesFin` = el mes anterior): los meses anteriores se mantienen;
+//  · «Eliminar todo…» queda como segunda opción, con otra confirmación;
+//  · si estás mirando su primer mes no hay historial que cuidar: se elimina directo.
+// Todo va a la papelera (30 días) y al aviso «Deshacer». `kind`: "mov" (gasto o ingreso) o "tc" (tarjeta).
+async function eliminarFrecuente(kind, item, ymVisto){
+  const esTc=kind==="tc";
+  const ym=/^\d{4}-\d{2}$/.test(String(ymVisto||"")) ? ymVisto : ((typeof mesActual==="string" && mesActual) ? mesActual : currentYM());
+  const nombre=esTc ? "gasto frecuente con tarjeta" : nombreFrecuente(item);
+  const Nombre=nombre.charAt(0).toUpperCase()+nombre.slice(1);
+  const desc=item.desc || item.cat || "";
+  const usd=item.moneda==="USD";
+  const importe=esTc ? item.total : item.importe;
+  const detalle=importe>0 ? ` (${usd ? "USD "+fmtNum2(usd && !esTc && item.importeOrig ? item.importeOrig : importe) : fmt(importe)} por mes)` : "";
+  const sujeto=desc ? `«${desc}»` : `Este ${nombre}`;
+  const id=item.id;
+  const refrescar=()=>{
+    renderMovs();
+    if(esTc && document.getElementById("page-tc") && document.getElementById("page-tc").classList.contains("active")) renderTarjetas();
+  };
+  const borrarTodo=async (msg)=>{
+    if(!await mostrarConfirm(msg, {textoOk:"Eliminar todo", peligroso:true})) return;
+    eliminarConDeshacer(kind, x=>x.id===id, `${Nombre} eliminado`);
+    refrescar();
+  };
+  if(!item.mesInicio || ym<=item.mesInicio){
+    return borrarTodo(`¿Eliminar ${sujeto}, ${nombre}${detalle}?`);
+  }
+  const baja=await mostrarConfirm(`${sujeto} es un ${nombre} mensual${detalle}.\n\n¿Querés darlo de baja desde ${mesLbl(ym)}? Los meses anteriores se mantienen en tu historial.`,
+    {textoOk:"Dar de baja", textoCancelar:"Eliminar todo…"});
+  if(baja){
+    const revertir=capturarCampos([item], ["mesFin"]);
+    item.mesFin=addMonths(ym,-1);
+    save();
+    ofrecerDeshacerCambio(`${Nombre} dado de baja desde ${mesLbl(ym)} ✓`, revertir);
+    refrescar();
+    return;
+  }
+  return borrarTodo(`⚠️ Vas a eliminar ${sujeto} con todos sus meses, incluido el historial anterior a ${mesLbl(ym)}. ¿Confirmás?`);
+}
+
+// Borrar una compra con tarjeta. Si es un gasto frecuente ver eliminarFrecuente; una compra en cuotas es un solo hecho: se avisa que se va entera y de qué meses a qué meses.
 async function confirmarBorrarTc(id, ymVisto){
   const t=tcs.find(x=>x.id===id);
   if(!t) return;
-  const ym=/^\d{4}-\d{2}$/.test(String(ymVisto||"")) ? ymVisto : ((typeof mesActual==="string" && mesActual) ? mesActual : currentYM());
+  if(t.frecuente) return eliminarFrecuente("tc", t, ymVisto);
   const moneda=t.moneda==="USD" ? "USD " : "";
   const monto=t.moneda==="USD" ? fmtNum2(t.total) : fmt(t.total);
   const refrescar=()=>{
     renderMovs();
     if(document.getElementById("page-tc")&&document.getElementById("page-tc").classList.contains("active")) renderTarjetas();
   };
-  const borrarTodo=async (msg)=>{
-    if(!await mostrarConfirm(msg, {textoOk:"Eliminar todo", peligroso:true})) return;
-    eliminarConDeshacer("tc", x=>x.id===id, t.frecuente ? "Gasto fijo con tarjeta eliminado" : "Compra con tarjeta eliminada");
-    refrescar();
-  };
-  if(t.frecuente){
-    // Si el mes que mirás es el primero (o anterior), no hay meses anteriores que conservar: se elimina directo.
-    if(!t.mesInicio || ym<=t.mesInicio){
-      return borrarTodo(`¿Eliminar el gasto fijo "${t.desc}" (${moneda}${monto} por mes)?`);
-    }
-    const baja=await mostrarConfirm(`"${t.desc}" es un gasto fijo mensual con tarjeta (${moneda}${monto} por mes).\n\n¿Querés darlo de baja desde ${mesLbl(ym)}? Los meses anteriores se mantienen en tu historial.`,
-      {textoOk:"Dar de baja", textoCancelar:"Eliminar todo…"});
-    if(baja){
-      const revertir=capturarCampos([t], ["mesFin"]);
-      t.mesFin=addMonths(ym,-1);
-      save();
-      ofrecerDeshacerCambio(`«${t.desc}» dado de baja desde ${mesLbl(ym)} ✓`, revertir);
-      refrescar();
-      return;
-    }
-    return borrarTodo(`⚠️ Vas a eliminar "${t.desc}" con todos sus meses, incluido el historial anterior a ${mesLbl(ym)}. ¿Confirmás?`);
-  }
   const cuotas=Math.max(1, t.cuotasTotal||1);
   if(cuotas>1 && t.mesInicio){
-    return borrarTodo(`"${t.desc}" es una compra en ${cuotas} cuotas (${moneda}${monto}), de ${mesLbl(t.mesInicio)} a ${mesLbl(addMonths(t.mesInicio, cuotas-1))}.\n\nSe elimina la compra entera, también las cuotas de los meses anteriores. ¿Confirmás?`);
+    if(!await mostrarConfirm(`"${t.desc}" es una compra en ${cuotas} cuotas (${moneda}${monto}), de ${mesLbl(t.mesInicio)} a ${mesLbl(addMonths(t.mesInicio, cuotas-1))}.\n\nSe elimina la compra entera, también las cuotas de los meses anteriores. ¿Confirmás?`, {textoOk:"Eliminar todo", peligroso:true})) return;
+    eliminarConDeshacer("tc", x=>x.id===id, "Compra con tarjeta eliminada");
+    refrescar();
+    return;
   }
   if(await mostrarConfirm(`¿Eliminar "${t.desc}" (${cuotas} ${cuotas===1?"cuota":"cuotas"}, ${moneda}${monto})?`, {textoOk:"Eliminar", peligroso:true})){
     eliminarConDeshacer("tc", x=>x.id===id, "Compra con tarjeta eliminada");

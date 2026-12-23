@@ -2,7 +2,7 @@
 
 Historial de cambios de la app, del más reciente al más viejo. Se genera solo desde el historial de git con `node scripts/generar-changelog.js`.
 
-**Versión actual: v291**
+**Versión actual: v292**
 
 ## Lo más importante, por etapas
 
@@ -22,6 +22,14 @@ Historial de cambios de la app, del más reciente al más viejo. Se genera solo 
 - Detector de aumentos en gastos fijos, ventas que salen de ahorros, decimales con coma en toda la app, selector de mes compacto, calendario privado y botón "Cobrar" para el monto recuperable.
 
 ---
+
+## 23 de diciembre de 2026
+
+- **v292** · Borrar un gasto fijo de tarjeta se da de baja desde el mes visto (no pierde el historial)
+  confirmarBorrarTc eliminaba el registro entero: en un gasto fijo mensual o en cuotas desaparecían
+  también todos los meses anteriores. Ahora un fijo se da de baja desde el mes que se mira
+  (mesFin), con 'Eliminar todo' como segunda opción, y una compra en cuotas avisa de qué meses a
+  qué meses se va. Todo sigue yendo a la papelera / Deshacer.
 
 ## 22 de diciembre de 2026
 

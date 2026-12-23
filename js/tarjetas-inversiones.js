@@ -2311,12 +2311,13 @@ async function darDeBajaFrec(id){
 async function darDeBajaFrecGasto(id){
   const m=movs.find(x=>x.id===id);
   if(!m||!m.frecuente){return;}
+  const nom=nombreFrecuente(m), Nom=nom.charAt(0).toUpperCase()+nom.slice(1);
   // Usa el mes que el usuario está viendo en la pestaña Movimientos
   const mesDeBaja = (typeof mesActual==="string" && mesActual) ? mesActual : currentYM();
-  if(!await mostrarConfirm(`¿Dar de baja este gasto frecuente desde ${mesLbl(mesDeBaja)} en adelante?\n\nLos meses anteriores se mantienen en el historial.`, {textoOk:"Dar de baja"})){return;}
+  if(!await mostrarConfirm(`¿Dar de baja este ${nom} desde ${mesLbl(mesDeBaja)} en adelante?\n\nLos meses anteriores se mantienen en el historial.`, {textoOk:"Dar de baja"})){return;}
   m.mesFin = addMonths(mesDeBaja, -1);
   save();
-  showToast(`Gasto frecuente dado de baja desde ${mesLbl(mesDeBaja)} ✓`);
+  showToast(`${Nom} dado de baja desde ${mesLbl(mesDeBaja)} ✓`);
   closeEditModal();
   renderMovs();
 }

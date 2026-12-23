@@ -5819,7 +5819,7 @@ test("el alta tiene la opción de ingreso frecuente, aparece solo en Ingreso y g
 
 test("al eliminar un ingreso frecuente los textos hablan de ingreso, no de gasto", async ()=>{
   const mov=await (await fetch("js/movimientos.js")).text(), dash=await (await fetch("js/dashboard.js")).text();
-  cierto(mov.includes("nombreFrecuente(m)") && dash.includes("nombreFrecuente(m)"));
+  cierto(mov.includes("nombreFrecuente(item)") && dash.includes("nombreFrecuente(m)"));
   igual(nombreFrecuente({tipo:"Ingreso"}), "ingreso frecuente"); igual(nombreFrecuente({tipo:"Gasto"}), "gasto frecuente");
 });
 
@@ -12174,6 +12174,32 @@ test("Borrar una compra de tarjeta: un gasto fijo se da de baja desde el mes que
     await confirmarBorrarTc(880001, "2026-03");
     igual(tcs.length, 0, "en su primer mes se elimina");
   } finally { tcs=tcsAntes; papelera=papAntes; window.mostrarConfirm=dialogo; }
+});
+
+test("Gasto, ingreso y tarjeta frecuentes se eliminan con la misma regla: baja desde el mes que mirás", async ()=>{
+  const movsAntes=movs, tcsAntes=tcs, papAntes=papelera, dialogo=window.mostrarConfirm;
+  try{
+    const textos=[];
+    window.mostrarConfirm=async (msg)=>{ textos.push(msg); return true; };   // acepta «Dar de baja»
+    const gasto={id:880010,tipo:"Gasto",cat:"Servicios",importe:5000,moneda:"ARS",fecha:"2026-03-05",frecuente:true,mesInicio:"2026-03",mesFin:null};
+    const ingreso={id:880011,tipo:"Ingreso",cat:"Alquiler",importe:300000,moneda:"ARS",fecha:"2026-03-05",frecuente:true,mesInicio:"2026-03",mesFin:null};
+    movs=[gasto,ingreso]; papelera=[];
+    await borrarMov(880010, null, "2027-01");
+    await borrarMov(880011, null, "2027-01");
+    igual(movs.length, 2, "ninguno se elimina: se dan de baja");
+    igual(movs[0].mesFin, "2026-12"); igual(movs[1].mesFin, "2026-12");
+    cierto(gastoFrecActivoEnMes(movs[0],"2026-06") && !gastoFrecActivoEnMes(movs[0],"2027-01"), "el gasto conserva el historial y deja de repetirse");
+    cierto(gastoFrecActivoEnMes(movs[1],"2026-06") && !gastoFrecActivoEnMes(movs[1],"2027-01"), "el ingreso igual");
+    cierto(/gasto frecuente/.test(textos[0]) && /ingreso frecuente/.test(textos[1]), "cada uno nombra lo que es: "+textos.join(" | "));
+    cierto(textos.every(t=>/baja desde/i.test(t)), "los dos ofrecen la baja");
+    // La tarjeta sigue la misma regla.
+    tcs=[{id:880012,desc:"Netflix",tarjeta:"Visa",cat:"Otros",cuenta:"",moneda:"ARS",total:9000,cuotasTotal:1,mesInicio:"2026-03",mesFin:null,frecuente:true,cambios:[],fecha:"2026-03-05",nota:""}];
+    await confirmarBorrarTc(880012, "2027-01");
+    igual(tcs.length, 1); igual(tcs[0].mesFin, "2026-12");
+    // En su primer mes no hay historial que cuidar: se elimina directo (igual para los tres).
+    movs=[{...gasto, mesFin:null}]; await borrarMov(880010, null, "2026-03"); igual(movs.length, 0, "gasto en su primer mes");
+    movs=[{...ingreso, mesFin:null}]; await borrarMov(880011, null, "2026-03"); igual(movs.length, 0, "ingreso en su primer mes");
+  } finally { movs=movsAntes; tcs=tcsAntes; papelera=papAntes; window.mostrarConfirm=dialogo; }
 });
 
 test("Borrar una compra en cuotas avisa que se va entera, con sus meses", async ()=>{
