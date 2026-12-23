@@ -253,6 +253,26 @@ escenario("Compras viejas al banco de su tarjeta: ejemplos, aplicar y deshacer",
   igual(await p.evaluate(() => tcs.map(t => t.cuenta)), ["", "", "Galicia"], "deshacer vuelve todo como estaba");
 });
 
+// 5f. Recordatorio de conciliar: aparece con datos y sin conciliar, «Conciliar» abre la pantalla y «Ahora no» lo silencia.
+escenario("Recordatorio semanal de conciliar y cuotas que terminan", async ({ p, sembrar }) => {
+  const ini = new Date().toISOString().slice(0, 7);
+  const movs = Array.from({ length: 12 }, (_, i) => ({ id: 8000 + i, tipo: "Gasto", cat: "Comida", subcat: "", importe: 1000 + i, moneda: "ARS", importeOrig: null, cuenta: "", fecha: ini + "-02", nota: "", tags: [], esAhorro: false, usaAhorro: false, traspaso: false, recuperable: 0 }));
+  const tcs = [{ id: 8100, desc: "Celular", tarjeta: "Visa", cat: "Otros", cuenta: "", moneda: "ARS", total: 30000, cuotasTotal: 3, mesInicio: ini, mesFin: null, frecuente: false, cambios: [], fecha: ini + "-05", nota: "" }];
+  await sembrar({ movs, tcs });
+  await p.evaluate(() => { localStorage.removeItem("fconcilrecordado"); localStorage.removeItem("fconcilmes"); showPage("mov"); renderMovs(); });
+  await p.waitForTimeout(700);
+  const txt = await p.evaluate(() => { const el = document.getElementById("mov-conciliar-aviso"); return el.style.display === "none" ? "" : el.innerText; });
+  cierto(/Todavía no contaste/.test(txt) && /opcional/.test(txt), "aparece el recordatorio: " + txt.slice(0, 80));
+  await tocar(p, "#mov-conciliar-aviso .btn-sm"); await p.waitForSelector("#concil-real", { state: "visible" });
+  await p.evaluate(() => { cerrarConciliarMes(); });
+  await tocar(p, "#mov-conciliar-aviso .cierre-x"); await p.waitForTimeout(300);
+  igual(await p.evaluate(() => document.getElementById("mov-conciliar-aviso").style.display), "none", "«Ahora no» lo oculta");
+  await p.evaluate(() => { showPage("tc"); renderTarjetas(); abrirCuotasFin(); });
+  await p.waitForSelector("#cuotas-fin-body .cf-fila", { state: "visible" });
+  const cf = await p.evaluate(() => document.getElementById("cuotas-fin-body").innerText);
+  cierto(/Celular/.test(cf) && /qué termina y cuándo/i.test(cf), "lista qué termina: " + cf.slice(0, 100));
+});
+
 // 6. El balance a tu medida abre, destilda un gasto y recalcula.
 escenario("Balance a tu medida: destildar un gasto cambia el número", async ({ p, sembrar }) => {
   const ym = await hoyYM(p);
