@@ -642,6 +642,7 @@ const DIAS_ENTRE_AVISOS=7;   // no insistir más seguido que esto, aunque abras 
 
 function marcarBackupHecho(){
   guardarPreferencia("fultimobackup", new Date().toISOString());
+  if(typeof pintarAvisoRespaldo==="function") pintarAvisoRespaldo();   // el aviso de Movimientos desaparece apenas hay una copia nueva
 }
 
 // Días completos desde una fecha ISO guardada. Infinity para "nunca" (null) y para
@@ -669,9 +670,13 @@ function textoUltimoBackup(){
 function renderEstadoBackup(){
   const el=document.getElementById("backup-estado");
   if(!el) return;
-  const d=diasDesde(localStorage.getItem("fultimobackup"));
-  el.style.color = d===Infinity ? "var(--danger)" : d>=DIAS_PARA_AVISAR ? "var(--warning)" : "var(--muted)";
-  el.textContent=textoUltimoBackup();
+  if(typeof textoEstadoRespaldo==="function"){
+    const e=textoEstadoRespaldo(); el.style.color=e.color; el.textContent=e.txt;
+  } else {
+    const d=diasDesde(localStorage.getItem("fultimobackup"));
+    el.style.color = d===Infinity ? "var(--danger)" : d>=DIAS_PARA_AVISAR ? "var(--warning)" : "var(--muted)";
+    el.textContent=textoUltimoBackup();
+  }
   renderCopiasAuto();
 }
 

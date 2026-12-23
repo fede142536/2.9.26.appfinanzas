@@ -6,6 +6,7 @@
 // que se ve o se usa; las que solo corrigen algo interno no hace falta anotarlas. Hay un test que pide que la versión actual tenga la suya.
 // Cada entrada: {v: número de versión, titulo, texto, ir: nombre de una de las acciones de NOVEDADES_IR (opcional)}.
 const NOVEDADES=[
+  {v:296, titulo:"Tu respaldo, siempre a la vista", texto:"Ahora la app junta el backup en archivo y la copia en Drive en un solo estado. Si pasan más de 7 días sin respaldo, te lo avisa en Movimientos (antes recién a los 30 y en un diálogo), con «Hacer backup» y, si no tenés Drive activado, un atajo para dejar la copia automática. Lo podés descartar por 3 días. En Configuración ves el mismo estado con colores.", ir:"copiasCfg"},
   {v:295, titulo:"Conciliá el mes con tu plata real", texto:"En Movimientos, debajo del balance, tocá «⚖️ Conciliar con mi plata real»: escribís lo que tenés a mano y la app te muestra la diferencia con su cálculo. Te da pistas para ubicarla (un movimiento con ese monto, algo cargado dos veces, gastos fijos sin pagar, plata que está en el broker) y, si no la encontrás, la registra como un ajuste que se puede deshacer. También aparece en el cierre del mes.", ir:"movimientos"},
   {v:294, titulo:"Compra de dólares MEP: no te la olvidás", texto:"Cargás los pesos hoy (con la casilla «Operación MEP») y la compra queda marcada «⏳ sin liquidar», con un aviso en Movimientos y un botón «Cargar dólares» que te lleva directo al campo para anotar los USD que te llegaron. Los pesos ya salen del balance desde el primer momento, y al cargar los dólares pasa a ser un cambio de moneda.", ir:"movimientos"},
   {v:293, titulo:"Frecuentes: se eliminan siempre igual", texto:"Un gasto, un ingreso o un gasto con tarjeta frecuente se elimina con la misma regla: te ofrece darlo de baja desde el mes que estás viendo (los meses anteriores quedan en tu historial) y, si de verdad querés, «Eliminar todo…». Antes cada tipo preguntaba distinto."},
@@ -67,6 +68,7 @@ const NOVEDADES_IR={
   patrimonio:()=>{ irAPagina("dash"); abrirPatrimonio(); },
   organizar:()=>{ irAPagina("config"); abrirSeccionConfig("cfg-sec-organizar"); },
   inflacion:()=>{ irAPagina("config"); abrirSubConfig("cfg-sub-inflacion"); },
+  copiasCfg:()=>{ irAPagina("config"); abrirSeccionConfig("cfg-sec-copias"); },
   tarjetasCfg:()=>{ irAPagina("config"); abrirSubConfig("cfg-sub-tarjetas"); },
   funciones:()=>{ irAPagina("config"); abrirSeccionConfig("cfg-sec-general"); setTimeout(()=>{ const c=document.getElementById("funciones-card"); if(c) c.scrollIntoView({behavior:"smooth", block:"start"}); },250); }
 };
