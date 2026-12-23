@@ -100,8 +100,9 @@ function leerDolarPatrimonio(){
 function cuentasParaPatrimonio(){
   const cuentas=[], sinSaldo=[];
   const conMovs=new Set(movs.filter(m=>m && m.cuenta && m.moneda!=="USD" && (m.tipo==="Gasto"||m.tipo==="Ingreso")).map(m=>m.cuenta));
+  movs.forEach(m=>{ if(m && m.traspaso && m.cuentaDestino && m.moneda!=="USD") conMovs.add(m.cuentaDestino); });   // una cuenta que solo recibe traspasos (Efectivo)
   new Set([...Object.keys(saldosCuentas||{}), ...conMovs]).forEach(c=>{
-    const s=saldoActualDeCuenta(c);
+    const s=saldoActualDeCuenta(c) || (typeof saldoEfectivoHoy==="function" && c===CUENTA_EFECTIVO ? saldoEfectivoHoy(c) : null);
     if(s) cuentas.push({cuenta:c, saldo:s.saldo}); else if(c!=="Cuentas") sinSaldo.push(c);
   });
   return {cuentas, sinSaldo};
@@ -167,7 +168,8 @@ function pintarPatrimonio(){
     ${seccion("🏦","Cuentas", P.cuentas, cuentasF, sinSaldo || (P.cuentas.detalle.length ? "Saldo de hoy de cada cuenta, a partir del saldo real que cargaste." : ""))}
     ${seccion("🐷","Fondos de ahorro", P.fondos, fondosF, P.fondos.detalle.some(f=>!f.aValorActual) ? "Los que dicen «lo aportado» no tienen valor actual cargado: cargalo en Ahorros para verlos a precio de hoy." : "")}
     ${seccion("📈","Inversiones", P.inversiones, invF, "Las que no son parte de un fondo de ahorro (esas ya están en el fondo).")}
-    ${seccion("💵","Dólares a mano", P.dolares, "", "Los que entraron menos los que salieron, sin lo guardado en un fondo ni lo invertido.")}`;
+    ${seccion("💵","Dólares a mano", P.dolares, "", "Los que entraron menos los que salieron, sin lo guardado en un fondo ni lo invertido.")}
+    <button type="button" class="btn-sm" style="width:100%;margin-top:10px" onclick="cerrarPatrimonio();abrirPatrimonioEvolucion()">📈 Ver cómo evolucionó mes a mes</button>`;
 }
 function guardarDolarPatrimonio(){
   const el=document.getElementById("pat-dolar-input");

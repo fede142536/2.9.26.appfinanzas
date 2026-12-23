@@ -85,6 +85,8 @@
 <script src="js/migrar-tarjetas-banco.js"></script>
 <script src="js/cuotas-que-terminan.js"></script>
 <script src="js/recordar-conciliar.js"></script>
+<script src="js/efectivo.js"></script>
+<script src="js/patrimonio-evolucion.js"></script>
 <script src="js/fin-de-mes.js"></script>
 <script src="js/patrimonio.js"></script>
 <script src="js/balance-personalizado.js"></script>
@@ -12327,6 +12329,38 @@ test("Recordatorio de conciliar: cada 7 días, opcional y silenciable", ()=>{
   igual(t({ultima:hace(20), descarte:hace(2)}), false, "dijiste «ahora no» hace 2 días");
   igual(t({ultima:hace(20), descarte:hace(8)}), true, "pasó una semana desde el «ahora no»");
   igual(t({ultima:"2026-08-10"}), true, "acepta fechas sin hora");
+});
+
+test("Efectivo: sacar del banco es un traspaso y los gastos en efectivo bajan el saldo", ()=>{
+  const r=crearRetiroEfectivo({id:10, fecha:"2026-08-02", monto:50000, origen:"Galicia"});
+  igual([r.tipo, r.traspaso, r.cuenta, r.cuentaDestino, r.importe], ["Gasto", true, "Galicia", "Efectivo", 50000]);
+  igual(esConsumo(r), false, "no es un gasto: el balance no cambia");
+  igual([flujoDeCuenta(r,"Galicia"), flujoDeCuenta(r,"Efectivo")], [-50000, 50000], "baja el banco y sube el efectivo");
+  const g=(id,imp,fecha)=>({id,tipo:"Gasto",cat:"Comida",importe:imp,moneda:"ARS",cuenta:"Efectivo",fecha});
+  const antes=g(5,999,"2026-07-30");   // efectivo gastado antes del primer retiro: no se sigue
+  const lista=[antes, r, g(11,12000,"2026-08-03"), g(12,8000,"2026-08-05")];
+  const s=saldoEfectivoSegun(lista, "Efectivo", null, "2026-08-20");
+  igual([s.saldo, s.movimientos, s.implicita], [30000, 3, true], "50.000 − 12.000 − 8.000, sin lo anterior al primer retiro");
+  igual(saldoEfectivoSegun(lista, "Efectivo", null, "2026-08-04").saldo, 38000, "solo hasta la fecha que se mira");
+  igual(saldoEfectivoSegun([g(1,100,"2026-08-01")], "Efectivo", null, "2026-08-20"), null, "sin retiros no se sigue el saldo");
+  igual(saldoEfectivoSegun(lista, "Efectivo", {saldo:5000, fecha:"2026-08-04", ts:0}, "2026-08-20").saldo, -3000, "con saldo real cargado manda ese: 5.000 − 8.000");
+  const negativo=saldoEfectivoSegun([r, g(13,70000,"2026-08-04")], "Efectivo", null, "2026-08-20");
+  igual(negativo.saldo, -20000, "gastar más de lo sacado da negativo");
+});
+
+test("Evolución del patrimonio: las cuentas se reconstruyen hacia atrás y los fondos a lo aportado", ()=>{
+  const base={moneda:"ARS",importeOrig:null,tags:[],esAhorro:false,usaAhorro:false,traspaso:false,recuperable:0,nota:"",subcat:""};
+  const lista=[
+    {...base,id:1,tipo:"Ingreso",cat:"Sueldo",importe:100000,cuenta:"Galicia",fecha:"2026-06-05"},
+    {...base,id:2,tipo:"Gasto",cat:"Comida",importe:30000,cuenta:"Galicia",fecha:"2026-07-10"},
+    {...base,id:3,tipo:"Ingreso",cat:"Sueldo",importe:100000,cuenta:"Galicia",fecha:"2026-08-05"},
+    {...base,id:4,tipo:"Gasto",cat:"Comida",importe:20000,cuenta:"Galicia",fecha:"2026-08-12"}];
+  // saldo de hoy: 150.000 (100.000 − 30.000 + 100.000 − 20.000 = 150.000 partiendo de 0)
+  const e=evolucionPatrimonio({lista, cuentasHoy:[{cuenta:"Galicia", saldo:150000}], hoy:"2026-08-20", desdeYM:"2026-06", dolar:null});
+  igual(e.map(p=>p.ym), ["2026-06","2026-07","2026-08"]);
+  igual(e.map(p=>p.cuentas), [100000, 70000, 150000], "fin de cada mes: 100.000, 70.000 y 150.000");
+  igual(e.map(p=>p.total), [100000, 70000, 150000], "sin fondos ni inversiones el total es el de las cuentas");
+  igual(evolucionPatrimonio({lista, cuentasHoy:[], hoy:"2026-08-20", desdeYM:"2026-08", dolar:null}).length, 1, "un solo mes si arranca en el actual");
 });
 
 test("MEP pendiente: se detectan las compras en pesos sin dólares y se destacan las de días anteriores", ()=>{

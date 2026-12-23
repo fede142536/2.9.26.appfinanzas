@@ -273,6 +273,27 @@ escenario("Recordatorio semanal de conciliar y cuotas que terminan", async ({ p,
   cierto(/Celular/.test(cf) && /qué termina y cuándo/i.test(cf), "lista qué termina: " + cf.slice(0, 100));
 });
 
+// 5g. Efectivo: sacar plata del banco (traspaso, no gasto) y el aviso si se gasta más de lo sacado.
+escenario("Efectivo: sacar del banco no cambia el balance y avisa si queda negativo", async ({ p, sembrar }) => {
+  const hoy = new Date().toISOString().slice(0, 10), ym = hoy.slice(0, 7);
+  const base = { subcat: "", moneda: "ARS", importeOrig: null, tags: [], esAhorro: false, usaAhorro: false, traspaso: false, recuperable: 0, nota: "" };
+  await sembrar({ movs: [
+    { ...base, id: 1, tipo: "Ingreso", cat: "Sueldo", importe: 500000, cuenta: "Galicia", fecha: ym + "-01" },
+    { ...base, id: 2, tipo: "Gasto", cat: "Comida", importe: 70000, cuenta: "Efectivo", fecha: hoy }
+  ] });
+  await p.evaluate(() => { showPage("cargar"); });
+  const antes = await p.evaluate(() => resumenDePeriodo(getMesMov(currentYM()), {ars:0}).disponible);
+  await tocar(p, "button[onclick='abrirSacarEfectivo()']"); await p.waitForSelector("#efectivo-monto", { state: "visible" });
+  await tocar(p, "#efectivo-monto"); await p.keyboard.type("50000");
+  await tocar(p, "#modal-efectivo .btn-primary"); await p.waitForTimeout(700);
+  const r = await p.evaluate(() => ({ ret: movs.find(m => m.subcat === "Retiro de efectivo"), disp: resumenDePeriodo(getMesMov(currentYM()), {ars:0}).disponible, ef: saldoEfectivoHoy().saldo }));
+  cierto(r.ret && r.ret.cuenta === "Galicia" && r.ret.cuentaDestino === "Efectivo" && r.ret.traspaso === true, "se guardó el retiro Galicia → Efectivo");
+  igual(r.disp, antes, "el balance del mes no cambia");
+  igual(r.ef, -20000, "50.000 sacados − 70.000 gastados en efectivo");
+  await p.evaluate(() => { localStorage.removeItem("fefectivoavisado"); showPage("mov"); renderMovs(); }); await p.waitForTimeout(600);
+  cierto(/−\$?\s?20\.000/.test(await p.evaluate(() => document.getElementById("mov-efectivo-aviso").innerText)), "avisa que el efectivo da −$20.000");
+});
+
 // 6. El balance a tu medida abre, destilda un gasto y recalcula.
 escenario("Balance a tu medida: destildar un gasto cambia el número", async ({ p, sembrar }) => {
   const ym = await hoyYM(p);
