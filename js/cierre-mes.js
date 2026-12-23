@@ -99,6 +99,10 @@ function chequeoDelMes(ym, ctx){
   if(ctx.incompletos) out.push({id:"datos", estado:"pendiente", titulo:`${ctx.incompletos} ${ctx.incompletos===1?"registro incompleto":"registros incompletos"}`, detalle:"A estos les falta un dato y no se pueden sumar bien.", accion:{txt:"Ver avisos"}});
   // Conciliación con el broker (prueba): solo informa
   if(ctx.conciliacion && ctx.conciliacion.hayDatos && ctx.conciliacion.pendientes) out.push({id:"conciliacion", estado:"info", titulo:`${ctx.conciliacion.pendientes} diferencias con tu broker`, detalle:"Entre tu fondo y tus inversiones (versión de prueba).", accion:{txt:"Ver"}});
+  // Conciliar con la plata real: solo recomienda (no cuenta como pendiente)
+  if(lista.length) out.push((ctx.conciliados||{})[ym]
+    ? {id:"conciliar", estado:"ok", titulo:"Conciliaste el mes con tu plata real", detalle:"", accion:null}
+    : {id:"conciliar", estado:"info", titulo:"Contá tu plata real y compará con la app", detalle:"Si el balance no coincide con lo que tenés, te ayudamos a ubicar la diferencia.", accion:{txt:"Conciliar"}});
   // Copia de seguridad
   out.push(ctx.backupDias>CIERRE_BACKUP_DIAS
     ? {id:"backup", estado:"pendiente", titulo:ctx.backupDias===Infinity?"Todavía no hiciste ninguna copia de seguridad":`Tu última copia de seguridad es de hace ${ctx.backupDias} días`, detalle:"Un cierre de mes es un buen momento para hacer una.", accion:{txt:"Hacer copia"}}
@@ -115,7 +119,7 @@ function ctxDelChequeo(){
   let incompletos=0; try{ incompletos=registrosIncompletos(movs, tcs).length; }catch(e){ incompletos=0; }
   let conc={hayDatos:false, pendientes:0}; try{ conc=resumenConciliacion(conciliarCedears(movs)); }catch(e){ /* sin conciliación */ }
   return {movs, tcs, mesFn:getMesMov, vencTc:leerVencTc(), hoy, metas, backupDias:diasDesde(localStorage.getItem("fultimobackup")),
-          conciliacion:conc, incompletos, vencidos:vencidosSinPagar(hoy, movs, leerVencTc()), ingresosPorCobrar:ingresosFrecPorCobrar(currentYM(), hoy)};
+          conciliacion:conc, conciliados:(typeof leerConciliados==="function"?leerConciliados():{}), incompletos, vencidos:vencidosSinPagar(hoy, movs, leerVencTc()), ingresosPorCobrar:ingresosFrecPorCobrar(currentYM(), hoy)};
 }
 // [AAA anio] El color de la variación dice si es buena o mala NOTICIA, no si subió: ingresos que suben = bien (verde azulado), gastos que suben = ojo (ámbar).
 // `subirEsBueno` es true en los ingresos; sin él (null) la flecha queda neutra. El nombre accesible dice la dirección con palabras.
@@ -225,6 +229,7 @@ function accionCierre(n){
     case "sincuenta": abrirSinCuenta(); break;
     case "metas": showPage('ahorro', document.querySelector('.nav-btn[onclick*="\'ahorro\'"]')); if(typeof openEditMetaModal==="function") openEditMetaModal(it.metaId); break;
     case "vencidos": if(typeof irAMovimientos==="function") irAMovimientos(); break;
+    case "conciliar": if(typeof abrirConciliarMes==="function") abrirConciliarMes(ym); break;
     case "backup": if(typeof compartirBackup==="function") compartirBackup(); break;
     case "datos": showPage('dash', document.querySelector('.nav-btn[onclick*="\'dash\'"]')); break;
     case "conciliacion": showPage('ahorro', document.querySelector('.nav-btn[onclick*="\'ahorro\'"]')); if(typeof abrirConciliacion==="function") abrirConciliacion(); break;
