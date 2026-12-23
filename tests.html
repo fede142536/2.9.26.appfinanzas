@@ -82,6 +82,7 @@
 <script src="js/mep-pendiente.js"></script>
 <script src="js/conciliar-mes.js"></script>
 <script src="js/respaldo-visible.js"></script>
+<script src="js/migrar-tarjetas-banco.js"></script>
 <script src="js/fin-de-mes.js"></script>
 <script src="js/patrimonio.js"></script>
 <script src="js/balance-personalizado.js"></script>
@@ -12273,6 +12274,18 @@ test("Conciliar: con balance a tu medida compara contra Mi balance", ()=>{
   const c=conciliarMes({ym:"2026-08", real:20000, lista, personal:{total:20000, tildados:3, cantidad:4}});
   igual([c.app, c.dif, c.coincide], [20000, 0, true], "usa el número de Mi balance");
   igual(conciliarMes({ym:"2026-08", real:20000, lista}).app, 70000, "sin balance a medida, el de siempre");
+});
+
+test("Compras viejas al banco de su tarjeta: propuesta y selección", ()=>{
+  const tc=(id,tarjeta,cuenta,fecha)=>({id,tarjeta,cuenta,desc:"Compra "+id,fecha:fecha||"2026-05-10",importe:100,moneda:"ARS"});
+  const lista=[tc(1,"Visa","" ), tc(2,"Visa","Galicia"), tc(3,"Visa","BPat"), tc(4,"Master",""), tc(5,"Amex","")];
+  const p=propuestaBancoTarjetas(lista, {Visa:"BPat", Master:"Galicia"});
+  igual(p.map(g=>g.tarjeta), ["Visa","Master"], "solo tarjetas con banco, la más grande primero; Amex sin banco queda afuera");
+  igual([p[0].items.length, p[0].sinCuenta, p[0].conOtra], [2,1,1], "la compra que ya está en BPat no se propone");
+  igual(idsAMigrarBanco(p, null, false), [1,4], "por defecto solo las sin cuenta");
+  igual(idsAMigrarBanco(p, null, true), [1,2,4], "pisando también las que tienen otra cuenta");
+  igual(idsAMigrarBanco(p, ["Master"], true), [4], "solo la tarjeta tildada");
+  igual(propuestaBancoTarjetas(lista, {}), [], "sin bancos configurados no hay propuesta");
 });
 
 test("MEP pendiente: se detectan las compras en pesos sin dólares y se destacan las de días anteriores", ()=>{

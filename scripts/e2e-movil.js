@@ -235,6 +235,24 @@ escenario("Respaldo visible: aviso en Movimientos y descarte", async ({ p, sembr
   igual(await p.evaluate(() => document.getElementById("mov-respaldo-aviso").style.display), "none", "descartado, se oculta");
 });
 
+// 5e. Compras viejas al banco de su tarjeta: vista previa sin tocar nada, aplicar y deshacer.
+escenario("Compras viejas al banco de su tarjeta: ejemplos, aplicar y deshacer", async ({ p, sembrar }) => {
+  const ini = new Date().toISOString().slice(0, 7);
+  const tc = (id, cuenta) => ({ id, desc: "Compra " + id, tarjeta: "Visa", cat: "Otros", cuenta, moneda: "ARS", total: 1000, cuotasTotal: 1, mesInicio: ini, mesFin: null, frecuente: false, cambios: [], fecha: ini + "-05", nota: "" });
+  await sembrar({ tcs: [tc(7001, ""), tc(7002, ""), tc(7003, "Galicia")] });
+  await p.evaluate(() => { guardarBancosTc({ Visa: "BPat" }); abrirMigrarBanco(); });
+  await p.waitForSelector("#migrar-banco-body .migr-tc", { state: "visible" });
+  const txt = await p.evaluate(() => document.getElementById("migrar-banco-body").innerText);
+  cierto(/Visa/.test(txt) && /BPat/.test(txt) && /sin cuenta → BPat/.test(txt), "muestra ejemplos con el cambio: " + txt.slice(0, 120));
+  cierto(/Aplicar a 2 compras/.test(txt), "por defecto solo las 2 sin cuenta");
+  igual(await p.evaluate(() => tcs.map(t => t.cuenta)), ["", "", "Galicia"], "la vista previa no cambia nada");
+  await tocar(p, "#migrar-banco-body .btn-primary"); await p.waitForSelector("#dialogo-btn-ok", { state: "visible" });
+  await tocar(p, "#dialogo-btn-ok"); await p.waitForTimeout(600);
+  igual(await p.evaluate(() => tcs.map(t => t.cuenta)), ["BPat", "BPat", "Galicia"], "completó las vacías y respetó la que ya tenía otra");
+  await tocar(p, ".toast-accion"); await p.waitForTimeout(500);
+  igual(await p.evaluate(() => tcs.map(t => t.cuenta)), ["", "", "Galicia"], "deshacer vuelve todo como estaba");
+});
+
 // 6. El balance a tu medida abre, destilda un gasto y recalcula.
 escenario("Balance a tu medida: destildar un gasto cambia el número", async ({ p, sembrar }) => {
   const ym = await hoyYM(p);
