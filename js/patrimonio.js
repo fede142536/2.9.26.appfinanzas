@@ -118,9 +118,16 @@ function renderPatrimonioCard(){
   const el=document.getElementById("dash-patrimonio");
   if(!el) return;
   let p;
-  try{ p=patrimonioActual(); }catch(e){ el.innerHTML=""; return; }
+  try{ p=patrimonioActual(); }catch(e){
+    // Antes un error acá dejaba la tarjeta en blanco sin decir nada. Ahora se ve y dice qué pasó.
+    el.innerHTML=`<div class="pat-card" role="button" tabindex="0" onclick="abrirPatrimonio()"><div class="pat-card-lbl">💎 Tu patrimonio</div><div class="pat-card-sub">No pude calcularlo (${escapeHtml(String(e && e.message || e).slice(0,80))}). Tocá para reintentar.</div></div>`;
+    return;
+  }
   const hay=p.totalARS!==0 || p.totalUSD!==0;
-  if(!hay){ el.innerHTML=""; return; }
+  if(!hay){
+    el.innerHTML=`<div class="pat-card" role="button" tabindex="0" onclick="abrirPatrimonio()"><div class="pat-card-lbl">💎 Tu patrimonio</div><div class="pat-card-sub">Todavía no hay datos para calcularlo: cargá el saldo de tus cuentas en «Año completo › Saldo por cuenta». Tocá para ver qué falta.</div></div>`;
+    return;
+  }
   const usdSuelto=!p.dolar && p.totalUSD!==0 ? ` + USD ${fmtNum2(p.totalUSD)}` : "";
   el.innerHTML=`<div class="pat-card" role="button" tabindex="0" onclick="abrirPatrimonio()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();abrirPatrimonio();}">
     <div class="pat-card-lbl">💎 Tu patrimonio hoy</div>
