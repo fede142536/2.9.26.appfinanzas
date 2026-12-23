@@ -12126,7 +12126,7 @@ grupo("Barra de navegación de abajo");
 test("la barra de abajo tiene Movimientos, Tarjetas, Cargar, Inversiones y Más, y Más lleva al resto", async ()=>{
   const html=await (await fetch("index.html")).text();
   igual([...html.matchAll(/class="tab[^"]*" data-tab="(\w+)"/g)].map(m=>m[1]).join(","), "mov,tc,cargar,inv,mas");
-  igual([...html.matchAll(/data-mas="(\w+)"/g)].map(m=>m[1]).join(","), "dash,ahorro,cierre,import,config,ayuda,novedades", "en Más está todo lo que antes tenía el menú ☰ (y la ayuda)");
+  igual([...html.matchAll(/data-mas="(\w+)"/g)].map(m=>m[1]).join(","), "dash,patrimonio,ahorro,cierre,import,config,ayuda,novedades", "en Más está todo lo que antes tenía el menú ☰ (y la ayuda)");
   cierto(/<body class="con-tabbar">/.test(html));
   const css=await (await fetch("styles.css")).text();
   cierto(css.includes("body.con-tabbar #fab-cargar,body.con-tabbar #hamburger-btn{display:none!important}"), "el botón flotante y el ☰ se esconden");

@@ -2,7 +2,7 @@
 
 Historial de cambios de la app, del más reciente al más viejo. Se genera solo desde el historial de git con `node scripts/generar-changelog.js`.
 
-**Versión actual: v302**
+**Versión actual: v303**
 
 ## Lo más importante, por etapas
 
@@ -25,6 +25,7 @@ Historial de cambios de la app, del más reciente al más viejo. Se genera solo 
 
 ## 23 de diciembre de 2026
 
+- **v303** · Efectivo (sacar del banco como traspaso, saldo y aviso) y evolución del patrimonio mes a mes
 - Test de los gastos administrativos plegables: revisar el total directamente en el título
 - **v302** · Gastos administrativos de las tarjetas en un desplegable cerrado
 - **v301** · Cuotas que terminan (Tarjetas) y recordatorio semanal opcional de conciliar

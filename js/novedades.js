@@ -6,6 +6,7 @@
 // que se ve o se usa; las que solo corrigen algo interno no hace falta anotarlas. Hay un test que pide que la versión actual tenga la suya.
 // Cada entrada: {v: número de versión, titulo, texto, ir: nombre de una de las acciones de NOVEDADES_IR (opcional)}.
 const NOVEDADES=[
+  {v:304, titulo:"Tu patrimonio, en Más", texto:"Ahora «💎 Tu patrimonio» tiene su lugar en el menú Más, siempre a mano (con el botón para ver su evolución mes a mes). Y la tarjeta del Resumen ya no desaparece en silencio: si falta algún dato o no se pudo calcular, te lo dice.", ir:"patrimonio"},
   {v:303, titulo:"Efectivo y evolución del patrimonio", texto:"«💵 Sacar efectivo del banco» (en Cargar): pasás plata de tu cuenta a «Efectivo» sin que cuente como gasto ni cambie el balance. Los gastos que cargues con la cuenta Efectivo van bajando ese saldo y, si gastás más de lo que sacaste, Movimientos te avisa que falta un retiro. Además, en «Tu patrimonio» hay un botón para ver cómo evolucionó mes a mes (cuentas, ahorros, inversiones y dólares).", ir:"movimientos"},
   {v:302, titulo:"Gastos administrativos, plegados", texto:"En Tarjetas, «Gastos administrativos de las tarjetas» ahora es un desplegable que arranca cerrado y muestra el total del año en el título. Tocalo para ver el detalle mes a mes; si lo dejás abierto, se queda así mientras usás la app.", ir:"tarjetas"},
   {v:301, titulo:"Cuotas que terminan y recordatorio de conciliar", texto:"En Tarjetas, el botón «📉 Cuotas que terminan» muestra cuánto pagás por mes en cuotas, qué compra termina cuándo y cuánta plata se libera: ideal para planear cuándo invertir más. Además, una vez por semana Movimientos te recuerda conciliar tu plata real: es opcional, «Conciliar» te lleva a la pantalla y la × lo deja para dentro de una semana. Lo podés apagar en Configuración › Funciones.", ir:"movimientos"},
@@ -65,6 +66,7 @@ const NOVEDADES_IR={
   cartera:()=>{ irAPagina("inv"); setInvVista("cart"); },
   movimientos:()=>irAPagina("mov"),
   tarjetas:()=>irAPagina("tc"),
+  patrimonio:()=>{ irAPagina("dash"); abrirPatrimonio(); },
   ahorros:()=>irAPagina("ahorro"),
   cargarInversion:()=>{ irAPagina("cargar"); if(typeof setTipo==="function") setTipo("Inversion"); },
   manual:()=>abrirManual(),

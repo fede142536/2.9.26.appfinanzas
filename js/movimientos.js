@@ -74,6 +74,7 @@ function cerrarMas(){ document.getElementById("modal-mas").classList.remove("ope
 function irDesdeMas(destino){
   cerrarMas();
   if(destino==="cierre"){ if(typeof abrirCierreMes==="function") abrirCierreMes(); return; }
+  if(destino==="patrimonio"){ if(typeof abrirPatrimonio==="function") abrirPatrimonio(); return; }
   if(destino==="ayuda"){ if(typeof abrirManual==="function") abrirManual(); return; }
   if(destino==="novedades"){ if(typeof verTodasLasNovedades==="function") verTodasLasNovedades(); return; }
   irATab(destino);
