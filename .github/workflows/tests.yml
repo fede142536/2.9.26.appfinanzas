@@ -1,6 +1,6 @@
 # Corre la suite de tests (tests.html, en un Chromium sin interfaz) en cada push y en cada pull
 # request, y verifica que se haya subido la versión cuando cambió código que la app sirve.
-# Los mismos pasos se pueden correr en local:  node scripts/correr-tests.js
+# Los mismos pasos se pueden correr en local:  node scripts/correr-tests.js  y  node scripts/e2e-movil.js
 name: Tests
 
 on:
@@ -37,6 +37,9 @@ jobs:
 
       - name: Correr la suite de tests
         run: node scripts/correr-tests.js
+
+      - name: Pruebas en un celular emulado (cargar, editar, borrar con toques reales)
+        run: node scripts/e2e-movil.js
 
       - name: Verificar que se subió la versión
         run: |
