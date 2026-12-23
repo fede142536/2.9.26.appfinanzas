@@ -5456,6 +5456,20 @@ test("la sección de Tarjetas explica los gastos administrativos y, con datos, l
   } finally { movs=antes; }
 }));
 
+test("los gastos administrativos de Tarjetas van en un desplegable cerrado, con el total en el título", ()=>conVenc({tcs:TC_CARGOS(), venc:VENC_CARGOS()}, ()=>{
+  const antes=movs, abierto=cargosTcAbierto;
+  try{
+    cargosTcAbierto=false; movs=PAGOS_CARGOS();
+    const h=cargosTarjetaHTML("2026-10");
+    cierto(h.startsWith("<details") && !/<details[^>]* open/.test(h), "cerrado al abrir");
+    cierto(/<summary[\s\S]*En 2026[\s\S]*42\.000[\s\S]*<\/summary>/.test(h), "el total se ve sin abrirlo");
+    cargosTcAbierto=true;
+    cierto(/<details[^>]* open/.test(cargosTarjetaHTML("2026-10")), "si lo dejaste abierto, sigue abierto al repintar");
+    movs=[];
+    cierto(cargosTarjetaHTML("2026-10").startsWith("<details"), "sin datos también es desplegable");
+  } finally { movs=antes; cargosTcAbierto=abierto; }
+}));
+
 test("los gastos administrativos no cambian el balance: ya están en el pago cargado", ()=>conVenc({tcs:TC_CARGOS(), venc:VENC_CARGOS()}, ()=>{
   const antes=movs; movs=PAGOS_CARGOS();
   try{ const b=JSON.stringify(totalesDePlata(movs)); cargosTarjetaHTML("2026-10"); cargosDeTarjetaAnio("2026","2026-12",movs,leerVencTc()); igual(JSON.stringify(totalesDePlata(movs)), b); }

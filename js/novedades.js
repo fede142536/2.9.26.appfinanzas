@@ -6,6 +6,7 @@
 // que se ve o se usa; las que solo corrigen algo interno no hace falta anotarlas. Hay un test que pide que la versión actual tenga la suya.
 // Cada entrada: {v: número de versión, titulo, texto, ir: nombre de una de las acciones de NOVEDADES_IR (opcional)}.
 const NOVEDADES=[
+  {v:302, titulo:"Gastos administrativos, plegados", texto:"En Tarjetas, «Gastos administrativos de las tarjetas» ahora es un desplegable que arranca cerrado y muestra el total del año en el título. Tocalo para ver el detalle mes a mes; si lo dejás abierto, se queda así mientras usás la app.", ir:"tarjetas"},
   {v:301, titulo:"Cuotas que terminan y recordatorio de conciliar", texto:"En Tarjetas, el botón «📉 Cuotas que terminan» muestra cuánto pagás por mes en cuotas, qué compra termina cuándo y cuánta plata se libera: ideal para planear cuándo invertir más. Además, una vez por semana Movimientos te recuerda conciliar tu plata real: es opcional, «Conciliar» te lleva a la pantalla y la × lo deja para dentro de una semana. Lo podés apagar en Configuración › Funciones.", ir:"movimientos"},
   {v:300, titulo:"Compras viejas al banco de su tarjeta", texto:"En Configuración › Nombres de tarjetas hay un botón nuevo: «Pasar compras viejas al banco de su tarjeta». Primero te muestra ejemplos de lo que cambiaría en cada tarjeta (sin tocar nada); recién cuando tocás «Aplicar» lo hace. Por defecto solo completa las compras sin cuenta, y podés elegir también cambiar las que ya tienen otra. Se puede deshacer.", ir:"tarjetasCfg"},
   {v:299, titulo:"FCI: rescates como ingreso, suscripciones como gasto", texto:"En «⚙️ Personalizar balance» los fondos comunes de inversión ahora tienen dos renglones: «Rescates de capital de fondos (FCI)» entre los ingresos y «Suscripciones a fondos (FCI)» entre los gastos. Vienen tildados y los podés destildar por separado. El rendimiento no se suma acá porque ya está en la ganancia de inversiones.", ir:"movimientos"},
@@ -62,6 +63,7 @@ const NOVEDADES_IR={
   revision:()=>{ irAPagina("inv"); setInvVista("cart"); abrirRevisionInversiones(); },
   cartera:()=>{ irAPagina("inv"); setInvVista("cart"); },
   movimientos:()=>irAPagina("mov"),
+  tarjetas:()=>irAPagina("tc"),
   ahorros:()=>irAPagina("ahorro"),
   cargarInversion:()=>{ irAPagina("cargar"); if(typeof setTipo==="function") setTipo("Inversion"); },
   manual:()=>abrirManual(),
