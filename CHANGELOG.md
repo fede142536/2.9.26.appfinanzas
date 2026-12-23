@@ -2,7 +2,7 @@
 
 Historial de cambios de la app, del más reciente al más viejo. Se genera solo desde el historial de git con `node scripts/generar-changelog.js`.
 
-**Versión actual: v298**
+**Versión actual: v299**
 
 ## Lo más importante, por etapas
 
@@ -25,6 +25,7 @@ Historial de cambios de la app, del más reciente al más viejo. Se genera solo 
 
 ## 23 de diciembre de 2026
 
+- **v299** · FCI en el balance a medida: rescates de capital como ingreso y suscripciones como gasto
 - **v298** · Conciliar compara contra Mi balance cuando usás el balance a tu medida
 - **v297** · FCI en el balance a tu medida (renglón opcional, destildado por defecto)
 - **v296** · Respaldo siempre a la vista (aviso en Movimientos, estado unificado archivo + Drive)
