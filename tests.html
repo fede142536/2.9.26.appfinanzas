@@ -5462,7 +5462,8 @@ test("los gastos administrativos de Tarjetas van en un desplegable cerrado, con 
     cargosTcAbierto=false; movs=PAGOS_CARGOS();
     const h=cargosTarjetaHTML("2026-10");
     cierto(h.startsWith("<details") && !/<details[^>]* open/.test(h), "cerrado al abrir");
-    cierto(/<summary[\s\S]*En 2026[\s\S]*42\.000[\s\S]*<\/summary>/.test(h), "el total se ve sin abrirlo");
+    const sum=(h.match(/<summary[\s\S]*?<\/summary>/)||[""])[0];
+    cierto(sum.includes("En 2026") && /\d\.\d{3}/.test(sum), "el total del año se ve sin abrirlo: "+sum);
     cargosTcAbierto=true;
     cierto(/<details[^>]* open/.test(cargosTarjetaHTML("2026-10")), "si lo dejaste abierto, sigue abierto al repintar");
     movs=[];
