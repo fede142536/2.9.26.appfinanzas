@@ -784,6 +784,13 @@ canvas{width:100%!important;max-width:100%}
 .vinc-pago-m{font-weight:700}
 .vinc-pago-c{flex-basis:100%;font-size:11px;color:var(--muted)}
 .vinc-pago-solo{justify-content:center;font-weight:600;background:var(--warning-light);border-color:transparent;color:var(--warning)}
+.tc-cargos>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px;padding:12px 14px}
+.tc-cargos>summary::-webkit-details-marker{display:none}
+.tc-cargos-sum{min-width:0}
+.tc-cargos-tot{margin-left:auto;font-size:12px;font-weight:600}
+.tc-cargos-flecha{font-size:18px;color:var(--muted);transition:transform .15s}
+.tc-cargos[open] .tc-cargos-flecha{transform:rotate(90deg)}
+.tc-cargos-cuerpo{padding-bottom:4px}
 .tc-cargo-total{padding:0 14px 6px;font-size:13px}
 .tc-cargo-mes{padding:8px 14px;border-top:1px solid var(--border)}
 .tc-cargo-cab{display:flex;justify-content:space-between;font-size:13px}

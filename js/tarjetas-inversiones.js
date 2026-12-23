@@ -1202,18 +1202,22 @@ function cargosDeTarjetaAnio(anio, hastaYM, lista, vencTc){
   }
   return out;
 }
+// Los gastos administrativos van en un desplegable (cerrado al abrir) para no ocupar la pantalla: el título lleva el total del año y se recuerda si lo dejaste abierto.
+let cargosTcAbierto=false;
+function cargosEnDesplegable(resumen, cuerpo){
+  return `<details class="tc-res tc-cargos" ${cargosTcAbierto?"open":""} ontoggle="cargosTcAbierto=this.open"><summary class="tc-cargos-sum"><span class="tc-res-titulo" style="padding:0">Gastos administrativos de las tarjetas</span>${resumen?`<span class="tc-cargos-tot">${resumen}</span>`:""}<span class="tc-cargos-flecha" aria-hidden="true">›</span></summary><div class="tc-cargos-cuerpo">${cuerpo}</div></details>`;
+}
 function cargosTarjetaHTML(ymSel){
   const lista=cargosDeTarjetaAnio(String(ymSel).slice(0,4), ymSel, movs, leerVencTc());
   const bancos=leerBancosTc();
   const fmtC=(v,mon)=>mon==="USD"?`USD ${fmtNum2(v)}`:fmtS(v);
-  const titulo=`<div class="tc-res-titulo">Gastos administrativos de las tarjetas</div>`;
-  if(!lista.length) return `<div class="tc-res">${titulo}<p class="tc-res-sub tc-res-nota">Intereses, comisiones e impuestos que la tarjeta suma a tus compras. Se calculan al marcar un resumen como pagado y vincular el gasto con el que lo pagaste: la diferencia entre lo que pagaste y las compras cargadas.</p></div>`;
+  if(!lista.length) return cargosEnDesplegable("",`<p class="tc-res-sub tc-res-nota">Intereses, comisiones e impuestos que la tarjeta suma a tus compras. Se calculan al marcar un resumen como pagado y vincular el gasto con el que lo pagaste: la diferencia entre lo que pagaste y las compras cargadas.</p>`);
   const totARS=lista.reduce((s,x)=>s+x.ARS,0), totUSD=lista.reduce((s,x)=>s+x.USD,0);
   const totTxt=[totARS?fmtC(totARS,"ARS"):"", totUSD?fmtC(totUSD,"USD"):""].filter(Boolean).join(" + ") || fmtC(0,"ARS");
   const filas=lista.slice().reverse().map(x=>`<div class="tc-cargo-mes"><div class="tc-cargo-cab"><span>${escapeHtml(mesLbl(x.ym))}</span><strong>${[x.ARS?fmtC(x.ARS,"ARS"):"", x.USD?fmtC(x.USD,"USD"):""].filter(Boolean).join(" + ")||fmtC(0,"ARS")}</strong></div>`
     +x.items.map(i=>`<div class="tc-cargo-det"><span>${tarjetaConBancoHTML(i.tarjeta, bancos)}${i.moneda==="USD"?" (USD)":""}</span><span>${i.cargo>=0?fmtC(i.cargo,i.moneda):`−${fmtC(-i.cargo,i.moneda)}`}${i.compras>0?` · ${i.pct>0?"+":""}${String(i.pct).replace(".",",")}%`:""}</span></div>`).join("")+`</div>`).join("");
-  return `<div class="tc-res">${titulo}<div class="tc-cargo-total">En ${escapeHtml(String(ymSel).slice(0,4))}: <strong>${totTxt}</strong></div>${filas}
-    <p class="tc-res-sub tc-res-nota">Ya están dentro de los pagos de tarjeta que cargaste como gasto: acá solo se muestran. Solo cuentan los resúmenes con el pago vinculado.</p></div>`;
+  return cargosEnDesplegable(`En ${escapeHtml(String(ymSel).slice(0,4))}: ${totTxt}`,`${filas}
+    <p class="tc-res-sub tc-res-nota">Ya están dentro de los pagos de tarjeta que cargaste como gasto: acá solo se muestran. Solo cuentan los resúmenes con el pago vinculado.</p>`);
 }
 
 // Borra los pagos que la app cargó para un resumen ("Pagar"): son gastos comunes, así que también salen de Movimientos.
