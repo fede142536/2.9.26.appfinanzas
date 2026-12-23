@@ -2,7 +2,7 @@
 
 Historial de cambios de la app, del más reciente al más viejo. Se genera solo desde el historial de git con `node scripts/generar-changelog.js`.
 
-**Versión actual: v295**
+**Versión actual: v296**
 
 ## Lo más importante, por etapas
 
@@ -25,6 +25,11 @@ Historial de cambios de la app, del más reciente al más viejo. Se genera solo 
 
 ## 23 de diciembre de 2026
 
+- **v296** · Respaldo siempre a la vista (aviso en Movimientos, estado unificado archivo + Drive)
+  Nuevo js/respaldo-visible.js: un solo estado que combina el backup en archivo y la copia automática en
+  Drive (ok hasta 7 días, aviso de 8 a 30, alerta después). Aviso en Movimientos con 'Hacer backup' y
+  atajo para automatizar con Drive, descartable por 3 días; Configuración y el cierre del mes usan el
+  mismo estado. Tests unitarios y escenario e2e.
 - **v295** · Conciliar el mes con la plata real (diferencia, pistas y ajuste con deshacer)
   Nuevo js/conciliar-mes.js: escribís lo que tenés a mano, la app compara con el balance del mes,
   sugiere dónde buscar la diferencia (mismo monto, duplicados, inversiones, MEP sin liquidar, gastos

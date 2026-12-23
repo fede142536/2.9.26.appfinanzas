@@ -12254,6 +12254,20 @@ test("Respaldo visible: niveles, origen y descarte del aviso", ()=>{
   igual(tocaAvisoRespaldo(e({diasManual:12}), new Date(Date.now()-4*86400000).toISOString()), true, "pasaron 3 días del descarte: vuelve");
 });
 
+test("Balance a tu medida: los FCI se pueden sumar y vienen apagados", ()=>{
+  const fci=(id,sub,imp)=>({id,tipo:"Inversion",cat:"FCI",subcat:sub,ticker:"BCMMA",importe:imp,moneda:"ARS",fecha:"2026-08-10"});
+  const lista=[fci(1,"Suscripción",50000), fci(2,"Rescate capital",20000), {id:3,tipo:"Inversion",cat:"CEDEARs",subcat:"CEDEARs Compra SPY",ticker:"SPY",importe:9999,moneda:"ARS",fecha:"2026-08-10"}];
+  igual(fciNetoARS(lista), -30000, "suscripciones 50.000 − rescates 20.000; el cedear no cuenta");
+  const items=balancePersItems(lista, {ars:0,cajaARS:0}, [], [], []);
+  const f=items.gastos.find(i=>i.clave==="x:fci");
+  cierto(f && f.monto===30000, "aparece como gasto de 30.000");
+  igual(balancePersTildado("x:fci", {v:{}}), false, "viene destildado");
+  igual(balancePersCalcular(items, {v:{}}).total, 0, "apagado no cambia el balance");
+  igual(balancePersCalcular(items, {v:{"x:fci":true}}).total, -30000, "tildado lo resta");
+  const r=balancePersItems([fci(4,"Rescate capital",8000)], {ars:0,cajaARS:0}, [], [], []);
+  cierto(r.ingresos.some(i=>i.clave==="x:fci" && i.monto===8000), "un rescate neto es un ingreso");
+});
+
 test("MEP pendiente: se detectan las compras en pesos sin dólares y se destacan las de días anteriores", ()=>{
   const compra=(id,fecha,extra)=>({id,tipo:"Inversion",cat:"Bonos",subcat:"Bonos Compra",ticker:"AL30",mep:true,importe:10000,importeUSD:0,moneda:"ARS",fecha,...extra});
   const lista=[
