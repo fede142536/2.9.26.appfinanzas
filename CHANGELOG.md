@@ -2,7 +2,7 @@
 
 Historial de cambios de la app, del más reciente al más viejo. Se genera solo desde el historial de git con `node scripts/generar-changelog.js`.
 
-**Versión actual: v301**
+**Versión actual: v302**
 
 ## Lo más importante, por etapas
 
@@ -25,6 +25,8 @@ Historial de cambios de la app, del más reciente al más viejo. Se genera solo 
 
 ## 23 de diciembre de 2026
 
+- Test de los gastos administrativos plegables: revisar el total directamente en el título
+- **v302** · Gastos administrativos de las tarjetas en un desplegable cerrado
 - **v301** · Cuotas que terminan (Tarjetas) y recordatorio semanal opcional de conciliar
 - **v300** · Pasar compras viejas al banco de su tarjeta (con vista previa de ejemplos y deshacer)
 - **v299** · FCI en el balance a medida: rescates de capital como ingreso y suscripciones como gasto

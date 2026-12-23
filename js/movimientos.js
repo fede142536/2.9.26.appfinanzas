@@ -1187,6 +1187,7 @@ function pintarFranjaVencimientos(){
   if(typeof pintarAvisoMep==="function") pintarAvisoMep();
   if(typeof pintarAvisoRespaldo==="function") pintarAvisoRespaldo();
   if(typeof pintarAvisoConciliar==="function") pintarAvisoConciliar();
+  if(typeof pintarAvisoEfectivo==="function") pintarAvisoEfectivo();
   const el=document.getElementById("mov-arrastre");
   if(!el) return;
   const aplica=filtro==="Todos" && !filtroFecha && mesActual===currentYM() && (typeof funcionActiva!=="function" || funcionActiva("vencimientos"));
