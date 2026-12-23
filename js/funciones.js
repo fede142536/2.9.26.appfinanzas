@@ -35,6 +35,7 @@ const FUNCIONES=[
   // Avisos
   {id:"repetidos", grupo:"Avisos", ico:"🔁", titulo:"Gastos que se repiten", desc:"Te ofrece pasar a frecuente lo que cargás todos los meses.", def:()=>true},
   {id:"aumentos", grupo:"Avisos", ico:"📈", titulo:"Avisos de aumentos", desc:"Gastos fijos que suelen actualizarse o que subieron.", def:()=>true},
+  {id:"conciliar", grupo:"Avisos", ico:"⚖️", titulo:"Recordatorio de conciliar", desc:"Una vez por semana te recuerda contar tu plata real y compararla con la app. Es opcional: lo podés dejar para después.", def:()=>true},
   {id:"novedades", grupo:"Avisos", ico:"✨", titulo:"Novedades al abrir", desc:"La hoja con lo nuevo de cada versión. Siempre las podés ver desde «Más».", def:()=>true},
   // Configuración y herramientas
   {id:"inflacion", grupo:"Configuración y herramientas", ico:"📉", titulo:"Inflación", desc:"La serie del INDEC (y su actualización sola) para comparar en plata de hoy.", def:()=>true},

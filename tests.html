@@ -83,6 +83,8 @@
 <script src="js/conciliar-mes.js"></script>
 <script src="js/respaldo-visible.js"></script>
 <script src="js/migrar-tarjetas-banco.js"></script>
+<script src="js/cuotas-que-terminan.js"></script>
+<script src="js/recordar-conciliar.js"></script>
 <script src="js/fin-de-mes.js"></script>
 <script src="js/patrimonio.js"></script>
 <script src="js/balance-personalizado.js"></script>
@@ -12286,6 +12288,30 @@ test("Compras viejas al banco de su tarjeta: propuesta y selección", ()=>{
   igual(idsAMigrarBanco(p, null, true), [1,2,4], "pisando también las que tienen otra cuenta");
   igual(idsAMigrarBanco(p, ["Master"], true), [4], "solo la tarjeta tildada");
   igual(propuestaBancoTarjetas(lista, {}), [], "sin bancos configurados no hay propuesta");
+});
+
+test("Cuotas que terminan: compromiso por mes y qué se libera", ()=>{
+  const tc=(id,desc,total,cuotasTotal,mesInicio,extra)=>({id,desc,tarjeta:"Visa",cat:"Otros",moneda:"ARS",total,cuotasTotal,mesInicio,mesFin:null,frecuente:false,cambios:[],...extra});
+  const lista=[tc(1,"Celular",30000,3,"2026-08"), tc(2,"Heladera",120000,12,"2026-08"), tc(3,"Netflix",5000,1,"2026-08",{frecuente:true}), tc(4,"Curso",100,2,"2026-09",{moneda:"USD"}), tc(5,"Gym",8000,1,"2026-08",{frecuente:true, mesFin:"2026-10"})];
+  const r=cuotasQueTerminan(lista, "2026-08", 18);
+  igual(r.meses[0].ars, 10000+10000+8000, "agosto: celular + heladera + gym fijo (el Netflix sin baja no cuenta)");
+  igual(r.meses[2].terminan.map(t=>t.desc).sort(), ["Celular","Curso","Gym"], "en octubre terminan el celular (3/3), el curso (2/2, en dólares) y el gym con fecha de baja");
+  igual([r.meses[1].usd, r.meses[2].usd], [50, 50], "los dólares van aparte");
+  igual(r.meses[3].ars, 10000, "noviembre: solo queda la heladera");
+  igual(r.meses[r.meses.length-1].ym, "2027-07", "se corta en el último mes con cuotas (heladera 12/12)");
+  igual(cuotasQueTerminan([], "2026-08").meses.length, 0, "sin cuotas no hay meses");
+});
+
+test("Recordatorio de conciliar: cada 7 días, opcional y silenciable", ()=>{
+  const ahora=new Date("2026-08-20T12:00:00").getTime(), hace=d=>new Date(ahora-d*86400000).toISOString();
+  const t=o=>tocaRecordarConciliar({cantMovs:50, ultima:null, descarte:null, ahoraMs:ahora, ...o});
+  igual(t({}), true, "nunca conciliaste: se recuerda");
+  igual(t({cantMovs:3}), false, "con muy pocos movimientos no");
+  igual(t({ultima:hace(3)}), false, "conciliaste hace 3 días");
+  igual(t({ultima:hace(7)}), true, "pasó una semana");
+  igual(t({ultima:hace(20), descarte:hace(2)}), false, "dijiste «ahora no» hace 2 días");
+  igual(t({ultima:hace(20), descarte:hace(8)}), true, "pasó una semana desde el «ahora no»");
+  igual(t({ultima:"2026-08-10"}), true, "acepta fechas sin hora");
 });
 
 test("MEP pendiente: se detectan las compras en pesos sin dólares y se destacan las de días anteriores", ()=>{
