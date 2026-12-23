@@ -367,7 +367,10 @@ function renderDashResumen(){
     if(off && teniaFoco && otro && !otro.disabled) otro.focus();
   });
 
-  const {monthly}=getDashData(year);
+  const {monthly:monthlyStd}=getDashData(year);
+  // Si usás «Mi balance» (balance a tu medida), el Resumen cuenta con ese número —el mismo de Movimientos— y no con el balance de siempre.
+  const persDe=m=>(typeof balancePersDelMes==="function") ? balancePersDelMes(m) : null;
+  const monthly=persDe(ym) ? monthlyStd.map(d=>{ const p=persDe(d.mes); return p ? {...d, balance:p.total} : d; }) : monthlyStd;
   const mesData=monthly.find(d=>d.mes===ym);
   const headlineEl=document.getElementById("dash-headline");
   const subEl=document.getElementById("dash-headline-sub");
@@ -387,7 +390,7 @@ function renderDashResumen(){
   if(headlineEl) headlineEl.textContent = bal>=0
     ? `${Mes} ${esActual?"viene":"cerró"} en positivo: te quedaron ${fmtAbbr(bal)}.`
     : `${Mes} ${esActual?"viene":"cerró"} en negativo: gastaste ${fmtAbbr(-bal)} más de lo que entró.`;
-  if(subEl) subEl.textContent=`Entraron ${fmtAbbr(mesData.ingreso)} · salieron ${fmtAbbr(mesData.gasto)}${mesData.ahorrado>0?` · ahorraste ${fmtAbbr(mesData.ahorrado)}`:""}${mesData.retiradoAMano>0?` · sacaste ${fmtAbbr(mesData.retiradoAMano)} de tus ahorros`:""}`;
+  if(subEl) subEl.textContent=`Entraron ${fmtAbbr(mesData.ingreso)} · salieron ${fmtAbbr(mesData.gasto)}${mesData.ahorrado>0?` · ahorraste ${fmtAbbr(mesData.ahorrado)}`:""}${mesData.retiradoAMano>0?` · sacaste ${fmtAbbr(mesData.retiradoAMano)} de tus ahorros`:""}${persDe(ym)?" · el balance es el de «Mi balance»":""}`;
 
   dashInsightsActuales=construirInsights(ym, mesData, monthly);
   dashInsightAbierto=null;

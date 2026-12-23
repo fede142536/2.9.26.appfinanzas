@@ -12363,6 +12363,13 @@ test("Evolución del patrimonio: las cuentas se reconstruyen hacia atrás y los 
   igual(evolucionPatrimonio({lista, cuentasHoy:[], hoy:"2026-08-20", desdeYM:"2026-08", dolar:null}).length, 1, "un solo mes si arranca en el actual");
 });
 
+test("Evolución del patrimonio con «Mi balance»: lo que tenés a mano es el balance de cada mes", ()=>{
+  const lista=[{id:1,tipo:"Ingreso",cat:"Sueldo",importe:1,moneda:"ARS",cuenta:"Galicia",fecha:"2026-07-05",tags:[],subcat:""}];
+  const e=evolucionPatrimonio({lista, cuentasHoy:[], hoy:"2026-08-20", desdeYM:"2026-07", dolar:null, balances:{"2026-07":50000, "2026-08":80000}});
+  igual(e.map(p=>p.cuentas), [50000, 80000]);
+  igual(e.map(p=>p.total), [50000, 80000], "sin fondos ni inversiones, el total es el balance");
+});
+
 test("MEP pendiente: se detectan las compras en pesos sin dólares y se destacan las de días anteriores", ()=>{
   const compra=(id,fecha,extra)=>({id,tipo:"Inversion",cat:"Bonos",subcat:"Bonos Compra",ticker:"AL30",mep:true,importe:10000,importeUSD:0,moneda:"ARS",fecha,...extra});
   const lista=[

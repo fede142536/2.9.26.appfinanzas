@@ -8,10 +8,10 @@
 //   · Dólares: se pasan a pesos con el dólar que usa el patrimonio de hoy, igual para todos los meses (así una suba del dólar no parece ahorro).
 // Todos los meses usan el mismo criterio, por eso se pueden comparar entre sí; el número de hoy de «Tu patrimonio» puede diferir porque usa precios actuales.
 
-const PAT_EVOL_COLORES=[["cuentas","Cuentas","var(--accent)"],["fondos","Fondos de ahorro","var(--save)"],["inversiones","Inversiones","var(--invest)"],["dolares","Dólares","var(--warning-solid)"]];
+const PAT_EVOL_COLORES=[["cuentas","Lo que tenés a mano","var(--accent)"],["fondos","Fondos de ahorro","var(--save)"],["inversiones","Inversiones","var(--invest)"],["dolares","Dólares","var(--warning-solid)"]];
 
 // Pura. `lista`: movimientos ya expandidos hasta hoy. `cuentasHoy`: [{cuenta, saldo}] (saldo de hoy). Devuelve [{ym, total, cuentas, fondos, inversiones, dolares}] en pesos.
-function evolucionPatrimonio({lista, cuentasHoy, hoy, desdeYM, dolar}){
+function evolucionPatrimonio({lista, cuentasHoy, hoy, desdeYM, dolar, balances}){
   const r2=x=>Math.round((x||0)*100)/100, out=[];
   const hastaYM=String(hoy).slice(0,7);
   const fechaDe=m=>String(m && m.fecha || "").slice(0,10);
@@ -21,9 +21,10 @@ function evolucionPatrimonio({lista, cuentasHoy, hoy, desdeYM, dolar}){
     const despues=lista.filter(m=>fechaDe(m)>fin && fechaDe(m)<=hoy);
     const cuentas=(cuentasHoy||[]).map(c=>({cuenta:c.cuenta, saldo:c.saldo-despues.reduce((s,m)=>s+flujoDeCuenta(m,c.cuenta),0)}));
     const p=calcularPatrimonio({lista:hasta, cuentas, sinSaldo:[], vals:{}, precios:{}, splits:{}, hoy:fin>hoy?hoy:fin, dolar});
-    const pesos=x=>x.ars+(dolar>0 ? x.usd*dolar : 0);
+    const pesos=x=>x.ars+(dolar>0 ? Math.max(0,x.usd)*dolar : 0);
     const P=p.partes;
     const pt={ym, cuentas:r2(pesos(P.cuentas)), fondos:r2(pesos(P.fondos)), inversiones:r2(pesos(P.inversiones)), dolares:r2(pesos(P.dolares))};
+    if(balances && typeof balances[ym]==="number") pt.cuentas=r2(balances[ym]);   // modo «Mi balance»: lo que tenés a mano es el balance de ese mes
     pt.total=r2(pt.cuentas+pt.fondos+pt.inversiones+pt.dolares);
     out.push(pt);
   }
@@ -45,10 +46,13 @@ function puntosEvolucionPatrimonio(){
   const primero=movs.map(m=>String(m.fecha||"").slice(0,7)).filter(x=>/^\d{4}-\d{2}$/.test(x)).sort()[0]||actual;
   const tope=addMonths(actual, -(patEvolMeses-1));
   const desde=primero>tope ? primero : tope;
-  const {cuentas}=cuentasParaPatrimonio();
+  const modo=leerModoPatrimonio();
+  const {cuentas}=modo==="balance" ? {cuentas:[]} : cuentasParaPatrimonio();
   const dolar=leerDolarPatrimonio();
+  const balances={};
+  if(modo==="balance") for(let ym=desde; ym<=actual; ym=addMonths(ym,1)) balances[ym]=balanceDelMesParaPatrimonio(ym);
   // La lista expandida arranca antes del primer mes mostrado: los movimientos anteriores cuentan para fondos e inversiones.
-  return {puntos:evolucionPatrimonio({lista:movsDesdeMes(primero), cuentasHoy:cuentas, hoy, desdeYM:desde, dolar:dolar?dolar.valor:null}), dolar};
+  return {puntos:evolucionPatrimonio({lista:movsDesdeMes(primero), cuentasHoy:cuentas, hoy, desdeYM:desde, dolar:dolar?dolar.valor:null, balances:modo==="balance"?balances:null}), dolar, modo};
 }
 
 function renderPatrimonioEvolucion(){
@@ -91,6 +95,6 @@ function renderPatrimonioEvolucion(){
     <div class="pe-sel"><div class="pe-sel-t">${escapeHtml(mesLbl(sel.ym))} · <strong class="num">${fmtS(sel.total)}</strong></div>${det}</div>
     <div class="pe-ver"><button type="button" class="btn-sm" ${patEvolMeses===12?"disabled":""} onclick="patEvolVer(12)">Últimos 12 meses</button> <button type="button" class="btn-sm" ${patEvolMeses===36?"disabled":""} onclick="patEvolVer(36)">Hasta 3 años</button></div>
     <div class="cf-sec">Mes a mes</div>${filas}
-    <p class="txt-xs txt-muted" style="margin:10px 2px 0;line-height:1.45">Fondos e inversiones van a lo aportado o invertido en cada fecha (no se conocen los precios de entonces), y los dólares al ${r.dolar?`dólar de hoy (${escapeHtml(fmtS(r.dolar.valor))})`:"dólar que elijas en «Tu patrimonio» (sin dólar cargado no se suman)"}. Solo cuentan las cuentas con saldo cargado.</p>
+    <p class="txt-xs txt-muted" style="margin:10px 2px 0;line-height:1.45">Fondos e inversiones van a lo aportado o invertido en cada fecha (no se conocen los precios de entonces), y los dólares al ${r.dolar?`dólar de hoy (${escapeHtml(fmtS(r.dolar.valor))})`:"dólar que elijas en «Tu patrimonio» (sin dólar cargado no se suman)"}. ${r.modo==="balance"?"Lo que tenés a mano es el balance de cada mes, como lo ves en Movimientos (suma lo que te quedó del mes anterior si lo cargás como «Resto mes pasado»).":"Solo cuentan las cuentas con saldo cargado."}</p>
     <div class="concil-pie"><button type="button" class="btn-sm" onclick="cerrarPatrimonioEvolucion()">Cerrar</button></div>`;
 }
