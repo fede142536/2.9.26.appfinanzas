@@ -2,7 +2,7 @@
 
 Historial de cambios de la app, del más reciente al más viejo. Se genera solo desde el historial de git con `node scripts/generar-changelog.js`.
 
-**Versión actual: v290**
+**Versión actual: v291**
 
 ## Lo más importante, por etapas
 
@@ -25,6 +25,10 @@ Historial de cambios de la app, del más reciente al más viejo. Se genera solo 
 
 ## 22 de diciembre de 2026
 
+- **v291** · Tarjetas: 1ª cuota el mes siguiente y cuenta = banco de la tarjeta
+  La 1ª cuota se completa con el mes posterior a la fecha de carga y la sigue si cambia la fecha
+  (salvo que se elija a mano). Al elegir tarjeta (en cargar, carga rápida, reglas y edición) la
+  cuenta pasa a ser el banco asociado a esa tarjeta; el banco manda sobre la predicción por categoría.
 - **v290** · Guardar de un solo toque con el teclado abierto
   Al apretar un botón con el teclado abierto, focusin quitaba 'escribiendo' al instante, la
   barra volvía y el Guardar subía 62px entre mousedown y mouseup: el clic se perdía y había que

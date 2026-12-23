@@ -751,7 +751,7 @@ class TxItem extends HTMLElement{
       if(isTc) openEditTcModal(m.id, String(m.fecha||"").slice(0,7)); else openEditModal(m.id);
     });
     bgRight.addEventListener("click", (e)=>{
-      if(isTc) confirmarBorrarTc(m.id);
+      if(isTc) confirmarBorrarTc(m.id, String(m.fecha||"").slice(0,7));
       else borrarMov(m.id, e.currentTarget); // mismo botón: respeta el doble-toque de confirmación
     });
     // Badge de pago/impago de un gasto frecuente (ver construirCuerpoTxItem): no es un
@@ -1797,13 +1797,51 @@ async function borrarMov(id, btn){
   eliminarConDeshacer("mov", x=>x.id===id || x.origenInvId===id || x.origenIngresoId===id || x.devolucionDeId===id, ligados ? "Eliminado junto con su movimiento del fondo" : conDevolucion ? "Gasto eliminado junto con su devolución" : "Movimiento eliminado");
   renderMovs();
 }
-async function confirmarBorrarTc(id){
+// Borrar una compra con tarjeta. Una compra es UN registro que se reparte en meses: si es de un gasto fijo (frecuente) o de varias cuotas, "eliminar" desde un mes se llevaba también todos los
+// meses anteriores y el historial quedaba distinto. Por eso:
+//  · fijo mensual → se ofrece darlo de baja DESDE el mes que estás viendo (los anteriores se mantienen), igual que un gasto frecuente común; eliminarlo entero queda como segunda opción;
+//  · en cuotas → se avisa que se borra la compra entera y de qué meses a qué meses;
+//  · una sola cuota → como siempre.
+// Todo lo que se borra va a la papelera (Configuración) y a "Deshacer".
+async function confirmarBorrarTc(id, ymVisto){
   const t=tcs.find(x=>x.id===id);
   if(!t) return;
-  if(await mostrarConfirm(`¿Eliminar "${t.desc}" (${t.cuotasTotal} cuotas, ${fmt(t.total)})?`, {textoOk:"Eliminar", peligroso:true})){
-    eliminarConDeshacer("tc", x=>x.id===id, "Compra con tarjeta eliminada");
+  const ym=/^\d{4}-\d{2}$/.test(String(ymVisto||"")) ? ymVisto : ((typeof mesActual==="string" && mesActual) ? mesActual : currentYM());
+  const moneda=t.moneda==="USD" ? "USD " : "";
+  const monto=t.moneda==="USD" ? fmtNum2(t.total) : fmt(t.total);
+  const refrescar=()=>{
     renderMovs();
     if(document.getElementById("page-tc")&&document.getElementById("page-tc").classList.contains("active")) renderTarjetas();
+  };
+  const borrarTodo=async (msg)=>{
+    if(!await mostrarConfirm(msg, {textoOk:"Eliminar todo", peligroso:true})) return;
+    eliminarConDeshacer("tc", x=>x.id===id, t.frecuente ? "Gasto fijo con tarjeta eliminado" : "Compra con tarjeta eliminada");
+    refrescar();
+  };
+  if(t.frecuente){
+    // Si el mes que mirás es el primero (o anterior), no hay meses anteriores que conservar: se elimina directo.
+    if(!t.mesInicio || ym<=t.mesInicio){
+      return borrarTodo(`¿Eliminar el gasto fijo "${t.desc}" (${moneda}${monto} por mes)?`);
+    }
+    const baja=await mostrarConfirm(`"${t.desc}" es un gasto fijo mensual con tarjeta (${moneda}${monto} por mes).\n\n¿Querés darlo de baja desde ${mesLbl(ym)}? Los meses anteriores se mantienen en tu historial.`,
+      {textoOk:"Dar de baja", textoCancelar:"Eliminar todo…"});
+    if(baja){
+      const revertir=capturarCampos([t], ["mesFin"]);
+      t.mesFin=addMonths(ym,-1);
+      save();
+      ofrecerDeshacerCambio(`«${t.desc}» dado de baja desde ${mesLbl(ym)} ✓`, revertir);
+      refrescar();
+      return;
+    }
+    return borrarTodo(`⚠️ Vas a eliminar "${t.desc}" con todos sus meses, incluido el historial anterior a ${mesLbl(ym)}. ¿Confirmás?`);
+  }
+  const cuotas=Math.max(1, t.cuotasTotal||1);
+  if(cuotas>1 && t.mesInicio){
+    return borrarTodo(`"${t.desc}" es una compra en ${cuotas} cuotas (${moneda}${monto}), de ${mesLbl(t.mesInicio)} a ${mesLbl(addMonths(t.mesInicio, cuotas-1))}.\n\nSe elimina la compra entera, también las cuotas de los meses anteriores. ¿Confirmás?`);
+  }
+  if(await mostrarConfirm(`¿Eliminar "${t.desc}" (${cuotas} ${cuotas===1?"cuota":"cuotas"}, ${moneda}${monto})?`, {textoOk:"Eliminar", peligroso:true})){
+    eliminarConDeshacer("tc", x=>x.id===id, "Compra con tarjeta eliminada");
+    refrescar();
   }
 }
 
