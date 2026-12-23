@@ -11,7 +11,7 @@
 
 const BALANCE_PERS_KEY="fbalpers";
 // Renglones que arrancan destildados.
-const BALANCE_PERS_APAGADOS=["x:tarjetas","x:fci"];
+const BALANCE_PERS_APAGADOS=["x:tarjetas"];
 
 function leerBalancePers(){
   try{
@@ -28,16 +28,19 @@ function balancePersTildado(clave, sel){
   return typeof v[clave]==="boolean" ? v[clave] : !BALANCE_PERS_APAGADOS.includes(clave);
 }
 
-// Fondos comunes de inversión (FCI): el balance de siempre no los cuenta porque son plata que gira dentro del broker (ver esTituloDeMercado). Acá se pueden sumar: lo que
-// rescataste (y el rendimiento) menos lo que suscribiste, en pesos. Pura.
+// Fondos comunes de inversión (FCI): el balance de siempre no los cuenta porque son plata que gira dentro del broker (ver esTituloDeMercado). Acá se suman por separado, en pesos:
+// los RESCATES de capital son un ingreso y las SUSCRIPCIONES un gasto. El rendimiento no entra: ya figura en «Ganancia de inversiones» y se contaría dos veces. Pura.
 const esOperacionFci=m=>!!m && m.tipo==="Inversion" && m.mep!==true && !(typeof esTituloDeMercado==="function" && esTituloDeMercado(m))
   && /\bfci\b|fondo/.test(normalizarTexto((m.cat||"")+" "+(m.subcat||"")));
-function fciNetoARS(lista){
+function fciDelPeriodo(lista){
   const r2=x=>Math.round(x*100)/100;
-  return r2((lista||[]).filter(m=>esOperacionFci(m) && m.moneda!=="USD").reduce((s,m)=>{
-    const monto=m.importe||0;
-    return s+(isInvSalida(m)?monto:-monto);
-  },0));
+  let rescates=0, suscripciones=0;
+  (lista||[]).filter(m=>esOperacionFci(m) && m.moneda!=="USD").forEach(m=>{
+    const monto=m.importe||0, txt=normalizarTexto((m.cat||"")+" "+(m.subcat||""));
+    if(/rendimiento|cup[oó]n|dividendo/.test(txt)) return;
+    if(isInvSalida(m)) rescates+=monto; else suscripciones+=monto;
+  });
+  return {rescates:r2(rescates), suscripciones:r2(suscripciones)};
 }
 
 // Pura. Los renglones del período: {ingresos:[{clave,etq,monto,nota?}], gastos:[...]}, cada lista de mayor a menor monto (las categorías sin movimientos de este período
@@ -68,9 +71,9 @@ function balancePersItems(lista, ganInv, tcsPeriodo, catsIng, catsGas){
   if(aMano>0) extraIng.push({clave:"x:aMano", etq:"Sacado de tus ahorros a mano", monto:aMano, nota:"Ventas de inversiones que dejaste en tu bolsillo"});
   if(gan>0) extraIng.push({clave:"x:ganancia", etq:"Ganancia de inversiones", monto:gan});
   if(caja>0) extraIng.push({clave:"x:titulos", etq:"Venta de cedears, acciones y dólares MEP", monto:caja, nota:"Lo que vendiste menos lo que compraste"});
-  const fci=fciNetoARS(L);
-  if(fci>0) extraIng.push({clave:"x:fci", etq:"Rescates de fondos (FCI)", monto:fci, nota:"Lo que rescataste menos lo que suscribiste. Viene apagado: el balance normal no lo cuenta"});
-  if(fci<0) extraGas.push({clave:"x:fci", etq:"Suscripciones a fondos (FCI)", monto:r2(-fci), nota:"Lo que suscribiste menos lo que rescataste. Viene apagado: el balance normal no lo cuenta"});
+  const fci=fciDelPeriodo(L);
+  if(fci.rescates>0) extraIng.push({clave:"x:fciRescate", etq:"Rescates de capital de fondos (FCI)", monto:fci.rescates, nota:"El rendimiento no está acá: ya figura en la ganancia de inversiones"});
+  if(fci.suscripciones>0) extraGas.push({clave:"x:fciSuscripcion", etq:"Suscripciones a fondos (FCI)", monto:fci.suscripciones, nota:"Plata que mandaste a tus fondos"});
   if(ahorrado>0) extraGas.push({clave:"x:ahorrado", etq:"Mandado a ahorros", monto:ahorrado, nota:"Sigue siendo tuyo, pero ya no está a mano"});
   if(gan<0) extraGas.push({clave:"x:perdida", etq:"Pérdida de inversiones", monto:r2(-gan)});
   if(caja<0) extraGas.push({clave:"x:titulos", etq:"Compra de cedears, acciones y dólares MEP", monto:r2(-caja), nota:"Lo que compraste menos lo que vendiste"});
