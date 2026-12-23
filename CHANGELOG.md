@@ -2,7 +2,7 @@
 
 Historial de cambios de la app, del más reciente al más viejo. Se genera solo desde el historial de git con `node scripts/generar-changelog.js`.
 
-**Versión actual: v292**
+**Versión actual: v293**
 
 ## Lo más importante, por etapas
 
@@ -25,6 +25,14 @@ Historial de cambios de la app, del más reciente al más viejo. Se genera solo 
 
 ## 23 de diciembre de 2026
 
+- Suite e2e en celular emulado (scripts/e2e-movil.js) y paso en la integración continua
+  11 escenarios con toques reales: guardar de un toque en los 4 tipos, 1ª cuota y banco de la tarjeta,
+  editar, borrar y deshacer, baja de frecuentes (gasto, ingreso, tarjeta en USD), compra en cuotas y
+  balance a tu medida. Verificado que falla con el bug del doble toque.
+- **v293** · Los frecuentes (gasto, ingreso, tarjeta) se eliminan con una sola regla
+  eliminarFrecuente() unifica el borrado: baja desde el mes visto (mesFin), 'Eliminar todo…' como
+  segunda opción y borrado directo en el primer mes. borrarMov y confirmarBorrarTc la usan; el
+  botón 'Dar de baja' del editor nombra bien al ingreso.
 - **v292** · Borrar un gasto fijo de tarjeta se da de baja desde el mes visto (no pierde el historial)
   confirmarBorrarTc eliminaba el registro entero: en un gasto fijo mensual o en cuotas desaparecían
   también todos los meses anteriores. Ahora un fijo se da de baja desde el mes que se mira

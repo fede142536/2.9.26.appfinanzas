@@ -79,6 +79,7 @@
 <script src="js/analisis.js"></script>
 <script src="js/reglas.js"></script>
 <script src="js/repetidos.js"></script>
+<script src="js/mep-pendiente.js"></script>
 <script src="js/fin-de-mes.js"></script>
 <script src="js/patrimonio.js"></script>
 <script src="js/balance-personalizado.js"></script>
@@ -12212,6 +12213,22 @@ test("Borrar una compra en cuotas avisa que se va entera, con sus meses", async 
     igual(tcs.length, 1, "si cancela no se borra nada");
     cierto(/6 cuotas/.test(texto) && /anteriores/.test(texto), "el aviso dice que se van también las cuotas anteriores: "+texto);
   } finally { tcs=tcsAntes; papelera=papAntes; window.mostrarConfirm=dialogo; }
+});
+
+test("MEP pendiente: se detectan las compras en pesos sin dólares y se destacan las de días anteriores", ()=>{
+  const compra=(id,fecha,extra)=>({id,tipo:"Inversion",cat:"Bonos",subcat:"Bonos Compra",ticker:"AL30",mep:true,importe:10000,importeUSD:0,moneda:"ARS",fecha,...extra});
+  const lista=[
+    compra(1,"2026-08-10"),                                   // sin dólares: pendiente
+    compra(2,"2026-08-11",{importeUSD:6.5}),                  // ya tiene dólares
+    compra(3,"2026-08-12",{mep:false}),                       // no es MEP
+    compra(4,"2026-08-12",{importe:0,importeUSD:7}),          // solo en dólares: no hay pesos que liquidar
+    {id:5,tipo:"Gasto",cat:"Comida",importe:100,moneda:"ARS",fecha:"2026-08-10"}
+  ];
+  igual(mepPendientes(lista).map(m=>m.id), [1]);
+  const r=resumenMepPendiente(lista, "2026-08-11");
+  igual([r.n, r.totalARS, r.demoradas], [1, 10000, 1], "de un día anterior ya debería estar liquidada");
+  igual(resumenMepPendiente(lista, "2026-08-10").demoradas, 0, "el mismo día todavía no es tarde");
+  cierto(esMepSinLiquidar(lista[0]) && !esMepSinLiquidar(lista[1]), "la marca de la fila");
 });
 
 test("tocar Guardar con el teclado abierto no mueve el botón antes de soltar (si se mueve, hay que tocar dos veces)", async ()=>{

@@ -180,6 +180,28 @@ escenario("Compra en cuotas: el aviso dice que se va entera y cancelar no borra"
   igual(await p.evaluate(() => tcs.length), 1, "cancelar no borra nada");
 });
 
+// 5b. Compra de dólares MEP: se carga con los pesos, queda «sin liquidar» con su aviso, y al cargar los dólares pasa a ser un cambio.
+escenario("Compra MEP: pesos hoy, dólares después (aviso, etiqueta y conversión)", async ({ p }) => {
+  await abrirCargar(p, "Inversion");
+  await p.evaluate(() => { document.getElementById("inv-mep").checked = true; });
+  await escribir(p, "#inv-importe", "10000"); await escribir(p, "#inv-ticker", "AL30");
+  await tocar(p, "#btn-guardar"); await p.waitForTimeout(600);
+  const inv = await p.evaluate(() => movs.find(m => m.tipo === "Inversion"));
+  cierto(inv && inv.mep === true && inv.importe === 10000, "la compra MEP se guardó con los pesos");
+  await p.evaluate(() => { document.querySelectorAll(".modal-overlay.open").forEach(o => o.classList.remove("open")); showPage("mov"); });
+  await p.waitForTimeout(700);
+  cierto(/SIN LIQUIDAR/.test(await p.evaluate(() => document.getElementById("tx-list").innerText)), "la fila tiene que decir «sin liquidar»");
+  cierto(await p.evaluate(() => document.getElementById("mov-mep-aviso").style.display !== "none"), "tiene que aparecer el aviso en Movimientos");
+  await tocar(p, "#mov-mep-aviso .btn-sm"); await p.waitForSelector("#edit-mep-usd", { state: "visible" }); await p.waitForTimeout(500);
+  cierto(await p.evaluate(() => document.activeElement && document.activeElement.id === "edit-mep-usd"), "el atajo lleva directo al campo de dólares");
+  await p.keyboard.type("6.5");
+  await tocar(p, "#modal-edit .edit-acciones .btn-primary"); await p.waitForTimeout(700);
+  const r = await p.evaluate(() => ({ inv: movs.filter(m => m.tipo === "Inversion").length, sale: movs.find(m => m.cambioPata === "sale"), entra: movs.find(m => m.cambioPata === "entra"), aviso: document.getElementById("mov-mep-aviso").style.display }));
+  igual(r.inv, 0, "deja de ser inversión");
+  igual([r.sale && r.sale.importe, r.entra && r.entra.importeOrig], [10000, 6.5], "pesos que salen y dólares que entran");
+  igual(r.aviso, "none", "el aviso desaparece");
+});
+
 // 6. El balance a tu medida abre, destilda un gasto y recalcula.
 escenario("Balance a tu medida: destildar un gasto cambia el número", async ({ p, sembrar }) => {
   const ym = await hoyYM(p);

@@ -386,6 +386,7 @@ body{font-family:'Plus Jakarta Sans',-apple-system,'SF Pro Text','Helvetica Neue
 .cierre-det{font-size:12px;color:var(--muted);line-height:1.35}
 .cierre-aviso{display:flex;align-items:center;gap:8px;margin:8px 16px 0;padding:10px 12px;border-radius:var(--radius-sm);background:var(--accent-light);font-size:13px}
 .cierre-aviso>span{flex:1}
+.cierre-aviso-tarde{background:var(--warning-light,var(--accent-light))}
 .cierre-x{border:0;background:transparent;color:var(--muted);font-size:20px;line-height:1;cursor:pointer;padding:0 4px}
 #cierre-btn.reabrir{background:transparent!important;color:var(--muted)!important;border:1px solid var(--border)}
 .tc-banco{color:var(--muted);font-weight:500}
