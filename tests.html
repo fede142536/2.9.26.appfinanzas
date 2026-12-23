@@ -80,6 +80,7 @@
 <script src="js/reglas.js"></script>
 <script src="js/repetidos.js"></script>
 <script src="js/mep-pendiente.js"></script>
+<script src="js/conciliar-mes.js"></script>
 <script src="js/fin-de-mes.js"></script>
 <script src="js/patrimonio.js"></script>
 <script src="js/balance-personalizado.js"></script>
@@ -12213,6 +12214,28 @@ test("Borrar una compra en cuotas avisa que se va entera, con sus meses", async 
     igual(tcs.length, 1, "si cancela no se borra nada");
     cierto(/6 cuotas/.test(texto) && /anteriores/.test(texto), "el aviso dice que se van también las cuotas anteriores: "+texto);
   } finally { tcs=tcsAntes; papelera=papAntes; window.mostrarConfirm=dialogo; }
+});
+
+test("Conciliar el mes: diferencia, pistas y ajuste", ()=>{
+  const g=(id,imp,extra)=>({id,tipo:"Gasto",cat:"Comida",importe:imp,moneda:"ARS",fecha:"2026-08-10",...extra});
+  const lista=[{id:1,tipo:"Ingreso",cat:"Sueldo",importe:100000,moneda:"ARS",fecha:"2026-08-01"}, g(2,30000), g(3,5000,{fecha:"2026-08-12"}), g(4,5000,{fecha:"2026-08-12"})];
+  const ok=conciliarMes({ym:"2026-08", real:60000, lista});
+  igual([ok.app, ok.dif, ok.coincide], [60000, 0, true], "coincide si lo real es igual al cálculo");
+  const menos=conciliarMes({ym:"2026-08", real:50000, lista});
+  igual([menos.dif, menos.coincide], [-10000, false], "tenés menos: dif negativa");
+  const mas=conciliarMes({ym:"2026-08", real:65000, lista});
+  igual(mas.dif, 5000, "tenés más: dif positiva");
+  cierto(mas.pistas.some(p=>p.id==="duplicado"), "detecta el gasto de $5.000 cargado dos veces");
+  cierto(mas.pistas.some(p=>p.id==="mismo-monto"), "un gasto con el mismo monto de la diferencia");
+  igual(conciliarMes({ym:"2026-08", real:60000.4, lista}).coincide, true, "menos de $1 es redondeo");
+  const aj=crearAjusteConciliacion(menos, "2026-09-03", 99);
+  igual([aj.tipo, aj.importe, aj.fecha, aj.ajusteSaldo], ["Gasto", 10000, "2026-08-31", true], "mes pasado: ajuste al último día del mes");
+  igual(crearAjusteConciliacion(mas, "2026-08-15", 98).tipo, "Ingreso", "tenés más: ajuste de ingreso");
+  igual(crearAjusteConciliacion(mas, "2026-08-15", 98).fecha, "2026-08-15", "mes en curso: ajuste de hoy");
+  igual(crearAjusteConciliacion(ok, "2026-08-15", 97), null, "si coincide no hay ajuste");
+  // Con el ajuste el balance pasa a coincidir
+  const conAjuste=[...lista, crearAjusteConciliacion(menos, "2026-09-03", 99)];
+  igual(conciliarMes({ym:"2026-08", real:50000, lista:conAjuste}).coincide, true, "después del ajuste coincide");
 });
 
 test("MEP pendiente: se detectan las compras en pesos sin dólares y se destacan las de días anteriores", ()=>{

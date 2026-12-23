@@ -2,7 +2,7 @@
 
 Historial de cambios de la app, del más reciente al más viejo. Se genera solo desde el historial de git con `node scripts/generar-changelog.js`.
 
-**Versión actual: v293**
+**Versión actual: v294**
 
 ## Lo más importante, por etapas
 
@@ -25,6 +25,10 @@ Historial de cambios de la app, del más reciente al más viejo. Se genera solo 
 
 ## 23 de diciembre de 2026
 
+- **v294** · Compra de dólares MEP pendiente de liquidar (aviso, etiqueta y atajo a los dólares)
+  Nuevo js/mep-pendiente.js: detecta las compras MEP en pesos sin dólares, las marca '⏳ sin liquidar'
+  en la lista, muestra un aviso en Movimientos (destacado si ya pasó el día) y un atajo que abre el
+  editor parado en el campo de dólares. Escenario e2e del recorrido completo.
 - Suite e2e en celular emulado (scripts/e2e-movil.js) y paso en la integración continua
   11 escenarios con toques reales: guardar de un toque en los 4 tipos, 1ª cuota y banco de la tarjeta,
   editar, borrar y deshacer, baja de frecuentes (gasto, ingreso, tarjeta en USD), compra en cuotas y

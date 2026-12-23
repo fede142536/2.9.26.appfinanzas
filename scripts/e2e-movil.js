@@ -202,6 +202,27 @@ escenario("Compra MEP: pesos hoy, dólares después (aviso, etiqueta y conversi�
   igual(r.aviso, "none", "el aviso desaparece");
 });
 
+// 5c. Conciliar el mes: escribir lo real, ver la diferencia y registrarla como ajuste (con deshacer).
+escenario("Conciliar con la plata real: diferencia, ajuste y deshacer", async ({ p, sembrar }) => {
+  const hoy = new Date().toISOString().slice(0, 7);
+  await sembrar({ movs: [
+    { id: 1, tipo: "Ingreso", cat: "Sueldo", subcat: "", importe: 100000, moneda: "ARS", importeOrig: null, cuenta: "", fecha: hoy + "-01", nota: "", tags: [], esAhorro: false, usaAhorro: false, traspaso: false, recuperable: 0 },
+    { id: 2, tipo: "Gasto", cat: "Comida", subcat: "", importe: 30000, moneda: "ARS", importeOrig: null, cuenta: "", fecha: hoy + "-02", nota: "", tags: [], esAhorro: false, usaAhorro: false, traspaso: false, recuperable: 0 }
+  ] });
+  await p.evaluate(() => { showPage("mov"); });
+  await p.waitForTimeout(600);
+  await tocar(p, ".bal-pers-btn[onclick*='abrirConciliarMes']"); await p.waitForSelector("#concil-real", { state: "visible" });
+  await tocar(p, "#concil-real"); await p.keyboard.type("75000"); await p.waitForTimeout(300);
+  const txt = await p.evaluate(() => document.getElementById("concil-res").innerText);
+  cierto(/Diferencia/.test(txt) && /5\.000/.test(txt), "muestra la diferencia de $5.000: " + txt.slice(0, 80));
+  await tocar(p, "#concil-res .btn-primary"); await p.waitForTimeout(600);
+  const r = await p.evaluate(() => ({ aj: movs.find(m => m.ajusteSaldo), ok: leerConciliados()[currentYM()] }));
+  cierto(r.aj && r.aj.tipo === "Ingreso" && r.aj.importe === 5000, "se registró el ajuste de ingreso");
+  cierto(r.ok && r.ok.ajustado === true, "el mes quedó conciliado");
+  await tocar(p, ".toast-accion"); await p.waitForTimeout(500);
+  igual(await p.evaluate(() => movs.some(m => m.ajusteSaldo)), false, "deshacer saca el ajuste");
+});
+
 // 6. El balance a tu medida abre, destilda un gasto y recalcula.
 escenario("Balance a tu medida: destildar un gasto cambia el número", async ({ p, sembrar }) => {
   const ym = await hoyYM(p);

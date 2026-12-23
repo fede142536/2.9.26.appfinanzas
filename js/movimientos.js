@@ -1581,6 +1581,7 @@ function renderMovs(){
       ${!bp.activo && rp.retiradoAMano>0?`<span class="mov-summary-sub">Incluye ${fmtTotal(rp.retiradoAMano)} que sacaste de tus ahorros</span>`:""}
       ${!bp.activo && Math.abs(rp.inversionNeta)>=1?`<span class="mov-summary-sub">${rp.inversionNeta<0?"Descontado":"Sumado"} ${fmtTotal(Math.abs(rp.inversionNeta))} por cedears, acciones y dólares MEP (${rp.inversionNeta<0?"compras menos lo que vendiste":"ventas menos lo que compraste"})</span>`:""}
       <button type="button" class="bal-pers-btn" onclick="abrirBalancePers()">⚙️ Personalizar balance</button>
+      <button type="button" class="bal-pers-btn" onclick="abrirConciliarMes(mesActual)">⚖️ Conciliar con mi plata real</button>
     </div>`;
     const mosTodos=[];
     mosTodos.push(mosaicoHTML("↓","Ingresos","var(--success)",fmtTotal(ingTotal),
