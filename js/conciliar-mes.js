@@ -60,6 +60,12 @@ function conciliarMes({ym, real, lista, ganInv, extra, personal}){
   // 3. Lo que NO es plata a mano aunque lo hayas movido: inversiones en el broker, compras MEP sin liquidar.
   if(!personal && Math.abs(rp.inversionNeta||0)>=1) pistas.push({id:"inversiones", titulo:`El balance ${rp.inversionNeta<0?"descuenta":"suma"} ${fmtS(Math.abs(rp.inversionNeta))} por cedears, acciones y dólares MEP`,
     detalle:rp.inversionNeta<0 ? "Es plata que pasó a tu broker: si la contás como «a mano», la diferencia puede venir de acá." : "Es plata que volvió del broker a tu bolsillo: si todavía no la retiraste, la diferencia puede venir de acá."});
+  // Un rescate o venta suma a tu balance. Si solo servía para cerrar una posición (la plata no entró a tu bolsillo), tendría que estar marcado así.
+  if(dif<0){
+    const rescates=(lista||[]).filter(m=>m && m.tipo==="Inversion" && isInvSalida(m) && !m.soloPosicion && m.moneda!=="USD" && (m.importe||0)>0 && !/rendimiento|cup[oó]n|dividendo/.test(normalizarTexto((m.cat||"")+" "+(m.subcat||""))));
+    if(rescates.length) pistas.push({id:"rescates", titulo:`${rescates.length} ${rescates.length===1?"rescate o venta suma":"rescates o ventas suman"} ${fmtS(rescates.reduce((s,m)=>s+(m.importe||0),0))} a tu balance`,
+      detalle:"Si alguno solo cerraba o ajustaba una posición y la plata no entró a tu bolsillo, editalo y tildá «Solo cierra la posición»."});
+  }
   if(extra && extra.mepSinLiquidar>0) pistas.push({id:"mep", titulo:`${extra.mepSinLiquidar} ${extra.mepSinLiquidar===1?"compra":"compras"} de dólares MEP sin liquidar`, detalle:"Los pesos ya salieron del balance; los dólares no están cargados todavía."});
   if(hay && dif>0 && extra && extra.frecuentesImpagos && extra.frecuentesImpagos.total>0) pistas.push({id:"fijos", titulo:`Gastos fijos sin marcar como pagados: ${fmtS(extra.frecuentesImpagos.total)}`,
     detalle:"Cuentan en el balance aunque no los hayas pagado todavía. Si seguís sin pagarlos, ahí está parte de lo que te sobra."+(extra.frecuentesImpagos.items&&extra.frecuentesImpagos.items.length?` (${extra.frecuentesImpagos.items.slice(0,3).map(escapeHtml).join(", ")})`:"")});

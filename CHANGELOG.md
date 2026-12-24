@@ -2,7 +2,7 @@
 
 Historial de cambios de la app, del más reciente al más viejo. Se genera solo desde el historial de git con `node scripts/generar-changelog.js`.
 
-**Versión actual: v304**
+**Versión actual: v305**
 
 ## Lo más importante, por etapas
 
@@ -25,6 +25,7 @@ Historial de cambios de la app, del más reciente al más viejo. Se genera solo 
 
 ## 23 de diciembre de 2026
 
+- **v305** · Patrimonio = balance (Mi balance) + inversiones, dólares a mano sin negativos y Resumen con Mi balance
 - **v304** · Tu patrimonio en el menú Más y la tarjeta del Resumen dice cuando falta algo o falla
 - **v303** · Efectivo (sacar del banco como traspaso, saldo y aviso) y evolución del patrimonio mes a mes
 - Test de los gastos administrativos plegables: revisar el total directamente en el título

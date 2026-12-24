@@ -35,7 +35,7 @@ const esOperacionFci=m=>!!m && m.tipo==="Inversion" && m.mep!==true && !(typeof 
 function fciDelPeriodo(lista){
   const r2=x=>Math.round(x*100)/100;
   let rescates=0, suscripciones=0;
-  (lista||[]).filter(m=>esOperacionFci(m) && m.moneda!=="USD").forEach(m=>{
+  (lista||[]).filter(m=>esOperacionFci(m) && m.moneda!=="USD" && !m.soloPosicion).forEach(m=>{
     const monto=m.importe||0, txt=normalizarTexto((m.cat||"")+" "+(m.subcat||""));
     if(/rendimiento|cup[oó]n|dividendo/.test(txt)) return;
     if(isInvSalida(m)) rescates+=monto; else suscripciones+=monto;
