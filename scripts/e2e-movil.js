@@ -54,6 +54,7 @@ const escenario = (nombre, fn) => ESCENARIOS.push({ nombre, fn });
 // Toca un botón con un TOQUE REAL en el centro de donde está. Si el botón se mueve entre apretar y soltar (la barra de abajo que vuelve, un teclado que se cierra), el toque
 // cae en otro lado y no pasa nada: es justo lo que queremos detectar.
 async function tocar(p, selector) {
+  if (selector.startsWith("#dialogo-btn")) await p.waitForTimeout(520);   // los diálogos ignoran toques los primeros 450 ms (escudo contra el doble toque); una persona tarda más que eso en leer
   await p.evaluate(sel => { const el = document.querySelector(sel); if (el && !el.closest(".save-bar")) el.scrollIntoView({ block: "center" }); }, selector);
   await p.waitForTimeout(150);
   const [x, y] = await p.evaluate(sel => { const r = document.querySelector(sel).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }, selector);
@@ -111,6 +112,59 @@ escenario("Editar un gasto: cambiar el importe y guardar", async ({ p, sembrar }
   await tocar(p, "#modal-edit .edit-acciones .btn-primary");
   await p.waitForTimeout(500);
   igual(await p.evaluate(() => movs.find(m => m.id === 5001).importe), 2750, "el importe editado se guarda con un toque");
+});
+
+// 3b. Doble toque en «Guardar» (a distintas velocidades): el movimiento se guarda UNA vez, ni cero ni dos, y el aviso dice que se guardó.
+[0, 60, 200, 450].forEach(pausa => escenario(`Doble toque en Guardar (${pausa} ms entre toques): se guarda una vez`, async ({ p }) => {
+  await abrirCargar(p, "Gasto");
+  await escribir(p, "#inp-importe", "1500");
+  const antes = await cuenta(p);
+  await p.evaluate(sel => { const el = document.querySelector(sel); el.scrollIntoView({ block: "center" }); }, "#btn-guardar");
+  const [x, y] = await p.evaluate(() => { const r = document.querySelector("#btn-guardar").getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
+  await p.touchscreen.tap(x, y);
+  if (pausa) await p.waitForTimeout(pausa);
+  await p.touchscreen.tap(x, y);
+  await p.waitForTimeout(900);
+  igual(await cuenta(p) - antes, 1, "tras el doble toque tiene que haber exactamente un movimiento nuevo");
+}));
+
+// 3c. Lo mismo en los otros tipos de carga.
+[
+  ["Ingreso", [["#inp-importe", "2500"]]],
+  ["Tarjeta", [["#tc-desc", "Netflix"], ["#tc-total", "9000"]]],
+  ["Inversion", [["#inv-importe", "10000"], ["#inv-ticker", "PG"]]]
+].forEach(([tipo, campos]) => escenario(`Doble toque en Guardar: ${tipo}`, async ({ p }) => {
+  await abrirCargar(p, tipo);
+  for (const [sel, txt] of campos) await escribir(p, sel, txt);
+  const antes = await cuenta(p);
+  await p.evaluate(() => document.querySelector("#btn-guardar").scrollIntoView({ block: "center" }));
+  const [x, y] = await p.evaluate(() => { const r = document.querySelector("#btn-guardar").getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
+  await p.touchscreen.tap(x, y);
+  await p.waitForTimeout(80);
+  await p.touchscreen.tap(x, y);
+  await p.waitForTimeout(900);
+  igual(await cuenta(p) - antes, tipo === "Inversion" ? 1 : 1, "tras el doble toque tiene que haber exactamente un movimiento nuevo");
+}));
+
+// 3d. Un importe muy alto pide confirmación («¿sobra un cero?»): el segundo toque del doble toque no tiene que cancelar el guardado en silencio.
+escenario("Doble toque en Guardar con importe muy alto: el aviso aparece y confirmar guarda", async ({ p, sembrar }) => {
+  const ym = new Date().toISOString().slice(0, 7);
+  const base = { tipo: "Gasto", cat: "Comida", subcat: "", moneda: "ARS", importeOrig: null, cuenta: "", tags: [], esAhorro: false, usaAhorro: false, traspaso: false, recuperable: 0, nota: "" };
+  await sembrar({ movs: [1, 2, 3, 4, 5, 6].map(i => ({ ...base, id: i, importe: 1000, fecha: ym + "-0" + i })) });
+  await abrirCargar(p, "Gasto");
+  await escribir(p, "#inp-importe", "80000");
+  const antes = await cuenta(p);
+  await p.evaluate(() => document.querySelector("#btn-guardar").scrollIntoView({ block: "center" }));
+  const [x, y] = await p.evaluate(() => { const r = document.querySelector("#btn-guardar").getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
+  await p.touchscreen.tap(x, y);
+  await p.waitForTimeout(80);
+  await p.touchscreen.tap(x, y);
+  await p.waitForTimeout(700);
+  const abierto = await p.evaluate(() => document.getElementById("modal-dialogo").classList.contains("open"));
+  cierto(abierto, "el aviso de importe alto tiene que seguir esperando tu respuesta (el segundo toque no lo cancela)");
+  await tocar(p, "#dialogo-btn-ok");
+  await p.waitForTimeout(700);
+  igual(await cuenta(p) - antes, 1, "al confirmar se guarda una vez");
 });
 
 // 4. Borrar un movimiento común: doble toque de confirmación, aviso «Deshacer» y que deshacer lo devuelve.

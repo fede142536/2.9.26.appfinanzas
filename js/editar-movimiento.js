@@ -372,6 +372,12 @@ function renderEditFormBase(m){
       </div>
       <div class="form-group">
         <label style="display:flex;align-items:center;gap:10px;font-size:13px;cursor:pointer;padding:10px 12px;background:var(--accent-light);border-radius:var(--radius-sm)">
+          <input type="checkbox" id="edit-sin-plata" class="chk-custom" style="--chk:var(--accent)" ${m.soloPosicion===true?"checked":""}>
+          <span style="color:var(--accent);font-weight:500">📋 Solo cierra la posición: no entró ni salió plata de mi bolsillo</span>
+        </label>
+      </div>
+      <div class="form-group">
+        <label style="display:flex;align-items:center;gap:10px;font-size:13px;cursor:pointer;padding:10px 12px;background:var(--accent-light);border-radius:var(--radius-sm)">
           <input type="checkbox" id="edit-mep" class="chk-custom" style="--chk:var(--accent)" ${m.mep===true?"checked":""} onchange="onEditMepToggle()">
           <span style="color:var(--accent);font-weight:500">💵 Operación MEP (compra o venta de dólares)</span>
         </label>
@@ -440,7 +446,7 @@ const EDIT_LAYOUTS={
   frec:{tabs:[["datos","Datos"],["monto","Monto"],["fechas","Fechas"],["todo","Todo"]],
     reglas:{datos:["edit-cat","edit-subcat","edit-cuenta","edit-nota"], monto:["edit-importe","edit-moneda-frec","edit-frec-vigente","edit-frec-aum-mes","edit-frec-hist"], fechas:["edit-frec-inicio","edit-frec-fin","edit-frec-dia","edit-frec-baja"]}},
   inv:{tabs:[["datos","Datos"],["cuando","Fecha y cuenta"],["opciones","Opciones"],["todo","Todo"]],
-    reglas:{datos:["edit-ticker","edit-cantidad","edit-mep","edit-ars","edit-usd","edit-mep-usd","edit-nota"], cuando:["edit-fecha","edit-cuenta"], opciones:["edit-inv-sale","edit-inv-fondo-compra"]}},
+    reglas:{datos:["edit-ticker","edit-cantidad","edit-mep","edit-sin-plata","edit-ars","edit-usd","edit-mep-usd","edit-nota"], cuando:["edit-fecha","edit-cuenta"], opciones:["edit-inv-sale","edit-inv-fondo-compra"]}},
   cuotas:{tabs:[["datos","Datos"],["monto","Monto y cuotas"],["todo","Todo"]],
     reglas:{datos:["edit-tc-desc","edit-tc-tarj","edit-tc-cat","edit-tc-cuenta","edit-tc-nota"], monto:["edit-tc-moneda","edit-tc-total","edit-tc-cuotas","edit-tc-inicio"]}}
 };
@@ -611,6 +617,8 @@ function guardarEdit(){
     m.importe=Math.round(ars*100)/100;
     const mepChk=document.querySelector("#edit-mep");
     if(mepChk) m.mep=mepChk.checked;
+    const sinPlataChk=document.querySelector("#edit-sin-plata");
+    if(sinPlataChk){ if(sinPlataChk.checked) m.soloPosicion=true; else delete m.soloPosicion; }
     m.fecha=document.getElementById("edit-fecha").value;
     const cuentaInvEl=document.getElementById("edit-cuenta");
     if(cuentaInvEl) m.cuenta=cuentaInvEl.value;

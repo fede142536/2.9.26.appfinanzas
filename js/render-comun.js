@@ -594,7 +594,16 @@ window.addEventListener("unhandledrejection", (e)=>{
 //   await mostrarAlerta("Listo")                 → undefined
 //   await mostrarConfirm("¿Seguro?")             → true / false
 //   await mostrarPrompt("¿Nombre?")              → texto / null (igual que prompt nativo)
-const _dialogo={resolver:null, tipo:"alert"};
+const _dialogo={resolver:null, tipo:"alert", abiertoTs:0};
+// Escudo contra el doble toque: el SEGUNDO toque de un doble toque en «Guardar» cae sobre lo que apareció debajo del dedo. En el aviso de «¿es correcto este
+// importe?» cancelaba en silencio (toque afuera, o «Cancelar») y el movimiento nunca se guardaba, o aceptaba sin que lo leyeras («Sí, es correcto»). Por eso, en el
+// instante de abrirse un diálogo, los toques sobre él no cuentan. Se intercepta antes que nada (fase de captura), así vale para todos los botones y el fondo.
+const DIALOGO_GRACIA_MS=450;
+function _dialogoEnGracia(){ return Date.now()-_dialogo.abiertoTs<DIALOGO_GRACIA_MS; }
+document.addEventListener("DOMContentLoaded", ()=>{
+  const ov=document.getElementById("modal-dialogo");
+  if(ov) ov.addEventListener("click", e=>{ if(_dialogoEnGracia()){ e.stopPropagation(); e.preventDefault(); } }, true);
+});
 
 function _dialogoValorCancelado(){
   if(_dialogo.tipo==="prompt") return null;   // prompt nativo devuelve null al cancelar
@@ -704,6 +713,7 @@ function _dialogoAbrir(opts){
     caja.setAttribute("aria-labelledby", opts.titulo ? "dialogo-titulo" : "dialogo-mensaje");
     caja.setAttribute("aria-describedby", "dialogo-mensaje");
   }
+  _dialogo.abiertoTs=Date.now();
   ov.classList.add("open");
   document.addEventListener("keydown", _dialogoTecla);
   // El foco va después de la animación de entrada del modal (250ms): en el celular es lo

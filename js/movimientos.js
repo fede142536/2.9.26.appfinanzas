@@ -639,7 +639,9 @@ function construirCuerpoTxItem(m){
       // Un rescate no es un ingreso y una suscripción no es un gasto: es plata tuya que entra o
       // sale de la inversión. El badge dice eso, no "INGRESO"/"GASTO", que contradecía el
       // balance —donde estas operaciones no suman ni restan— y era lo que más confundía.
-      const invBadge=(typeof esMepSinLiquidar==="function" && esMepSinLiquidar(m))
+      const invBadge=m.soloPosicion
+        ?` <span class="badge badge-warning">📋 SOLO POSICIÓN</span>`
+        :(typeof esMepSinLiquidar==="function" && esMepSinLiquidar(m))
         ?` <span class="badge badge-warning">⏳ SIN LIQUIDAR</span>`
         :invEsIngreso
         ?` <span class="badge badge-accent">📥 RECUPERO</span>`

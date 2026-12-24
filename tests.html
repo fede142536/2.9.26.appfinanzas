@@ -6695,7 +6695,7 @@ function checkboxesDeAlta(html){
 test("ninguna casilla quedó con el estilo nativo del navegador", async ()=>{
   const html=await (await fetch("index.html")).text();
   const cajas=checkboxesDeAlta(html);
-  igual(cajas.length, 19, "esperaba las 19 casillas conocidas (regla-aplicar-viejos, pago-tc-ahorro, pago-tc-adm-chk, frec-ingreso, ahorro, usa-ahorro, traspaso, frecuente, recuperable, inv-mep, inv-sale-ahorro, inv-fondo-compra, ing-sale-ahorro, cal-generico, tc-frecuente, cambio-ahorro, cambio-usaahorro, fechas-tc-repetir, drive-bk-on): " +
+  igual(cajas.length, 20, "esperaba las 20 casillas conocidas (inv-sin-plata, regla-aplicar-viejos, pago-tc-ahorro, pago-tc-adm-chk, frec-ingreso, ahorro, usa-ahorro, traspaso, frecuente, recuperable, inv-mep, inv-sale-ahorro, inv-fondo-compra, ing-sale-ahorro, cal-generico, tc-frecuente, cambio-ahorro, cambio-usaahorro, fechas-tc-repetir, drive-bk-on): " +
     cajas.map(c=>c.id).join(", "));
   cajas.forEach(({id, attrs, index})=>{
     cierto(attrs.includes('class="chk-custom"'), `${id} no usa la clase nueva: ${attrs}`);
@@ -12368,6 +12368,22 @@ test("Evolución del patrimonio con «Mi balance»: lo que tenés a mano es el b
   const e=evolucionPatrimonio({lista, cuentasHoy:[], hoy:"2026-08-20", desdeYM:"2026-07", dolar:null, balances:{"2026-07":50000, "2026-08":80000}});
   igual(e.map(p=>p.cuentas), [50000, 80000]);
   igual(e.map(p=>p.total), [50000, 80000], "sin fondos ni inversiones, el total es el balance");
+});
+
+test("«Solo cierra la posición»: un rescate de fondo así no suma a Mi balance ni a la caja", ()=>{
+  const base={tipo:"Inversion", cat:"FCI", subcat:"FCI Rescate capital", ticker:"Frasco", moneda:"ARS", fecha:"2026-12-23", tags:[]};
+  const normal={...base, id:1, importe:30000}, cierre={...base, id:2, importe:30000, soloPosicion:true};
+  const r1=fciDelPeriodo([normal]), r2=fciDelPeriodo([cierre]);
+  igual([r1.rescates, r2.rescates], [30000, 0], "el rescate normal suma, el de solo posición no");
+  const caja=l=>gananciaInvDelMes("2026-12", l).cajaARS||0;
+  igual([caja([{...base, id:3, subcat:"CEDEARs Compra otro", cat:"CEDEARs", ticker:"PG", importe:1000}]), caja([{...base, id:4, subcat:"CEDEARs Compra otro", cat:"CEDEARs", ticker:"PG", importe:1000, soloPosicion:true}])], [-1000, 0], "una compra de solo posición no resta caja");
+});
+
+test("Conciliar: si el balance de la app tiene de más, avisa de los rescates que suman", ()=>{
+  const lista=[{id:1, tipo:"Ingreso", cat:"Sueldo", importe:100000, moneda:"ARS", fecha:"2026-12-01", tags:[]},
+    {id:2, tipo:"Inversion", cat:"FCI", subcat:"FCI Rescate capital", ticker:"Frasco", importe:30000, moneda:"ARS", fecha:"2026-12-23", tags:[]}];
+  const r=conciliarMes({ym:"2026-12", real:100000, lista, ganInv:{cajaARS:0}, extra:{}, personal:{total:130000}});
+  cierto(r.pistas.some(p=>p.id==="rescates" && /Solo cierra la posición/.test(p.detalle)), "sugiere marcar el rescate");
 });
 
 test("MEP pendiente: se detectan las compras en pesos sin dólares y se destacan las de días anteriores", ()=>{

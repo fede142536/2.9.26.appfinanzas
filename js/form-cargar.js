@@ -776,6 +776,7 @@ async function guardarSinFreno(){
       nota:document.getElementById("inv-nota").value.trim(),
       // Siempre explícito (true o false): así un false no se vuelve a marcar por el texto.
       mep: document.getElementById("inv-mep").checked===true};
+    if(document.getElementById("inv-sin-plata")?.checked===true) invMov.soloPosicion=true;   // no mueve plata de tu bolsillo (ver soloPosicion en resultado-inversiones.js)
     if(cantidadInv>0 && cantidadInv<1e13) invMov.cantidad=Math.round(cantidadInv*1e6)/1e6;   // opcional: alimenta Cartera (nominales, precio promedio)
     movs.unshift(invMov);
     let retiroVenta=null;
@@ -955,6 +956,7 @@ function resetForm(t){
     // operación: updateInvSubcats() la reiniciaría a la primera).
     const mepChk=document.getElementById("inv-mep"), catInv=document.getElementById("inv-cat");
     if(mepChk && catInv) mepChk.checked=/^\s*mep\s*$/i.test(catInv.value);
+    const sinPlata=document.getElementById("inv-sin-plata"); if(sinPlata) sinPlata.checked=false;
     buildTickerRecientes();
     if(typeof limpiarAvisoRegla==="function") limpiarAvisoRegla("inv-regla-aviso");
     enfocarCampoDeArriba("inv-ticker");

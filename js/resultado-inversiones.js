@@ -152,7 +152,7 @@ function calcularResultadoInv(lista, splits){
         cap[k]-=devuelve;
         flu[k]-=devuelve;
         // En cedears y acciones, el capital que vuelve entra a tu bolsillo igual que la compra lo sacó. Si la venta lleva un retiro del fondo ligado, ese retiro ya lo suma.
-        if((esTituloDeMercado(m) || esMepEnPesos(m,k)) && !conRetiro.has(m.id)) cm[k]+=devuelve;
+        if((esTituloDeMercado(m) || esMepEnPesos(m,k)) && !conRetiro.has(m.id) && !m.soloPosicion) cm[k]+=devuelve;
         (devuelto[m.id] || (devuelto[m.id]={ars:0, usd:0}))[k]+=devuelve;
         let ganado=monto-devuelve;
         if(conRetiro.has(m.id)){
@@ -165,7 +165,7 @@ function calcularResultadoInv(lista, splits){
       } else {
         cap[k]+=monto;
         flu[k]+=monto;
-        if((esTituloDeMercado(m) || esMepEnPesos(m,k)) && !conDeposito.has(m.id)) cm[k]-=monto;   // comprar saca plata del bolsillo (salvo que ya reste como depósito al fondo)
+        if((esTituloDeMercado(m) || esMepEnPesos(m,k)) && !conDeposito.has(m.id) && !m.soloPosicion) cm[k]-=monto;   // comprar saca plata del bolsillo (salvo que ya reste como depósito al fondo)
       }
     });
   });
