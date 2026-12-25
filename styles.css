@@ -2255,7 +2255,7 @@ body.con-tabbar.escribiendo .save-bar{bottom:0;padding-bottom:calc(12px + env(sa
 .sin-f-recuperable [data-funcion="recuperable"],
 .sin-f-simulador [data-funcion="simulador"],
 .sin-f-cambio [data-funcion="cambio"],
-.sin-f-findemes [data-funcion="findemes"],
+.sin-f-etiquetas [data-funcion="etiquetas"],.sin-f-avisorepetido [data-funcion="avisorepetido"],.sin-f-findemes [data-funcion="findemes"],
 .sin-f-presupuestos [data-funcion="presupuestos"],
 .sin-f-vencimientos [data-funcion="vencimientos"],
 .sin-f-cierre [data-funcion="cierre"],
@@ -2312,3 +2312,36 @@ body.con-tabbar.escribiendo .save-bar{bottom:0;padding-bottom:calc(12px + env(sa
 .balpers-total .pos{color:var(--success)} .balpers-total .neg{color:var(--danger)}
 .balpers-grupo{display:flex;justify-content:space-between;align-items:center;margin:14px 2px 2px;font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
 .balpers-pie{display:flex;gap:10px;justify-content:space-between;margin-top:16px}
+
+/* ── Comparar con el resumen · Etiquetas ── */
+.comp-intro{margin:0 2px 12px;line-height:1.45}
+#comp-texto{height:auto;min-height:96px;padding:10px 12px;line-height:1.45;resize:vertical}
+.comp-btn{background:var(--accent);color:var(--on-solid,#fff)}
+.comp-res{display:flex;flex-direction:column;gap:3px;padding:12px;border-radius:var(--radius-sm);background:var(--accent-light)}
+.comp-res strong{font-size:17px}.comp-res strong.ok{color:var(--success)}
+.comp-res span{font-size:var(--fs-sm);color:var(--muted-on-tint)}
+.comp-fila{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;padding:10px 2px;border-bottom:1px solid var(--border)}
+.comp-info{flex:1 1 150px;min-width:0}
+.comp-t{font-size:var(--fs-base);font-weight:600;overflow-wrap:anywhere}
+.comp-s{font-size:var(--fs-sm);color:var(--muted);margin-top:1px;overflow-wrap:anywhere}
+.comp-pista{color:var(--accent);font-weight:600}
+.comp-m{font-weight:700;white-space:nowrap}
+.comp-m.pos,.etq-fila strong.pos{color:var(--success)}
+.comp-a{display:flex;align-items:center;gap:10px;margin-left:auto}
+.comp-si{color:var(--accent);font-weight:700}
+.comp-todas{width:100%;margin-top:10px}
+#modal-comparar .concil-pie,#modal-etiquetas .concil-pie{gap:8px}
+.comp-enlace{border:0;background:none;padding:6px 2px;font:inherit;font-weight:700;color:var(--accent);text-decoration:underline;cursor:pointer}
+button.tag-chip{border:0;font-family:inherit;cursor:pointer;position:relative}
+button.tag-chip::after{content:"";position:absolute;inset:-9px -3px}   /* la zona de toque es más grande que la pastilla */
+.etq-fila{display:flex;align-items:center;gap:12px;width:100%;padding:12px 2px;border:0;border-bottom:1px solid var(--border);background:none;color:var(--text);font:inherit;text-align:left;cursor:pointer}
+.etq-fila:active{background:var(--accent-light)}
+.etq-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.etq-n{font-weight:600;overflow-wrap:anywhere}.etq-s{font-size:var(--fs-sm);color:var(--muted)}
+.etq-fila strong{white-space:nowrap}
+.etq-total{display:flex;flex-direction:column;align-items:center;gap:2px;padding:14px;border-radius:var(--radius-sm);background:var(--accent-light)}
+.etq-total span{font-size:var(--fs-sm);color:var(--muted-on-tint)}.etq-total strong{font-size:26px}
+.etq-cat{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.8fr) minmax(92px,auto);align-items:center;gap:10px;padding:7px 2px;font-size:var(--fs-md)}
+.etq-cat span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.etq-cat strong{text-align:right}
+.etq-cat i{height:8px;border-radius:4px;background:var(--border);overflow:hidden}.etq-cat b{display:block;height:100%;border-radius:4px;background:var(--accent)}

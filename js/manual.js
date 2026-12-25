@@ -8,7 +8,10 @@ const MANUAL=[
     {p:"¿Cómo me muevo por la app?", r:"Con la **barra de abajo**: **Movimientos**, **Tarjetas** e **Inversiones** a un toque, el botón del medio (**+**) para cargar un movimiento, y **Más** para el resto: Dashboard, Ahorros, Cerrar el mes, Importar, Configuración, Ayuda y Novedades. En Movimientos, Tarjetas e Inversiones, las flechas **‹ ›** de arriba cambian de mes. Si Inversiones tiene un punto naranja, la revisión encontró algo para mirar."},
     {p:"¿Dónde quedan guardados mis datos?", r:"En tu celular: la app no los manda a ningún servidor. Por eso conviene tener copias de seguridad (ver «Seguridad y copias»). Si activás el PIN, además quedan cifrados."},
     {p:"¿Qué es el «Balance del mes»?", r:"Es lo que te quedó disponible: **ingresos − gastos − lo que mandaste a ahorro**, más lo que sacaste de tus ahorros y quedó a mano. Las inversiones no se restan como gasto: del balance solo cuenta su **resultado** (ganancia o pérdida)."},
-    {p:"¿Qué son las tarjetas de colores de Movimientos?", r:"Cada una resume una parte del mes (Ingresos, Gastos, Ahorrado, Frecuentes por pagar, Inversiones…). **Tocala** y la lista de abajo muestra solo esos movimientos; «Ver todos» vuelve a la lista completa. La de Inversiones abre el detalle de cada instrumento."}
+    {p:"¿Qué son las tarjetas de colores de Movimientos?", r:"Cada una resume una parte del mes (Ingresos, Gastos, Ahorrado, Frecuentes por pagar, Inversiones…). **Tocala** y la lista de abajo muestra solo esos movimientos; «Ver todos» vuelve a la lista completa. La de Inversiones abre el detalle de cada instrumento."},
+    {p:"¿Cómo encuentro una compra que me olvidé de cargar?", r:"Con **Comparar con el resumen** (en Movimientos › Conciliar, en Tarjetas o en Importar). Elegís de qué cuenta o tarjeta es y el archivo del banco: **Excel, CSV o PDF**, o pegás el texto. La app muestra lo que **falta cargar**, lo que está **con otro monto** y lo que está en la app pero no en el resumen. «Cargar» lleva el renglón al formulario ya completo: revisás y guardás. Las **extracciones**, el **pago de la tarjeta** y las **inversiones** aparecen señaladas, porque cargarlas como gasto contaría esa plata dos veces. El archivo se lee en tu celular, no se manda ni se guarda.", ir:"comparar"},
+    {p:"¿Para qué sirven las etiquetas (#vacaciones)?", r:"Escribí **#algo** en la nota de un movimiento o en la descripción de una compra con tarjeta. En **Más › Etiquetas** ves cuánto sumó en total, aunque mezcle categorías. También podés tocar la etiqueta en la lista de Movimientos. Lo que apartás o invertís se lista, pero no suma como gasto."},
+    {p:"¿Por qué me pregunta si ya lo cargué?", r:"Porque hay algo del mismo monto en esos días. Si es otro movimiento, tocá **Es otro: guardar**. Lo que pagás seguido con el mismo monto no pregunta. Se apaga en Configuración › General › Funciones de la app."}
   ]},
   {id:"cargar", icono:"✏️", titulo:"Cargar movimientos", preguntas:[
     {p:"¿Cómo cargo un gasto?", pasos:["Tocá el **+** del medio de la barra de abajo y elegí **↑ Gasto**.","Escribí el importe (ARS o USD).","Elegí categoría, subcategoría y cuenta.","Elegí la fecha (Hoy, Ayer, -2d, -7d o el calendario) y, si querés, una nota.","Tocá **Guardar gasto**."], ir:"cargarGasto"},
@@ -86,6 +89,7 @@ const MANUAL_IR={
   reglas:()=>irAReglas(),
   funciones:()=>{ irAPagina("config"); abrirSeccionConfig("cfg-sec-general"); setTimeout(()=>{ const c=document.getElementById("funciones-card"); if(c) c.scrollIntoView({behavior:"smooth", block:"start"}); },250); },
   importar:()=>irAPagina("import"),
+  comparar:()=>{ irAPagina("mov"); abrirComparar(); },
   novedades:()=>verTodasLasNovedades()
 };
 // **texto** → negrita, sobre texto ya escapado.

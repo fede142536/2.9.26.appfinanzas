@@ -530,6 +530,116 @@ escenario("Carga rápida: doble toque en «Cargar» no tapa el «Revisá y tocá
   cierto(/Escribí algo/.test(await texto(p, "#carga-rapida-res")), "con todo vacío vuelve a pedir que escribas");
 });
 
+// ── Comparar con el resumen, aviso de repetido y etiquetas ──
+const gastoBase = { tipo: "Gasto", cat: "Supermercado", subcat: "", moneda: "ARS", importeOrig: null, tags: [], esAhorro: false, usaAhorro: false, traspaso: false, recuperable: 0, nota: "" };
+const abrirResumen = async (p, origen) => { await p.evaluate(o => { abrirComparar(o); }, origen); await p.waitForTimeout(400); };
+const resumenListo = p => p.waitForFunction(() => document.querySelector("#comp-body .comp-res") || /No |Ese PDF/.test((document.getElementById("comp-estado") || {}).textContent || ""), null, { timeout: 15000 });
+const secciones = p => p.evaluate(() => { const r = resultadoComparar(); return { faltan: r.faltan.map(x => x.f.desc + " " + x.f.monto), distintos: r.distintos.map(x => x.f.desc), sobran: r.sobran.map(c => c.titulo), coinciden: r.coinciden.length }; });
+
+escenario("Comparar con el resumen (Excel): encuentra la compra que faltaba, la carga ya completa y vuelve a la lista", async ({ p, sembrar }) => {
+  const [cta, ym] = await p.evaluate(() => [getCuentas()[0], addMonths(currentYM(), -1)]), dmy = d => `${d}/${ym.slice(5)}/${ym.slice(0, 4)}`;
+  await sembrar({ movs: [{ ...gastoBase, id: 1, importe: 19675.31, fecha: ym + "-05", cuenta: cta, nota: "Peaje" }, { ...gastoBase, id: 2, importe: 8200, fecha: ym + "-10", cuenta: cta, nota: "Farmacia Sol" }, { ...gastoBase, id: 3, importe: 777, fecha: ym + "-08", cuenta: cta, nota: "Solo en la app" }] });
+  await abrirResumen(p, "c:" + cta);
+  const xlsx = await p.evaluate(filas => { const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(filas), "Mov"); return XLSX.write(wb, { type: "base64", bookType: "xlsx" }); },
+    [["Banco de prueba"], [], ["Fecha", "Descripción", "Débitos", "Créditos", "Saldo"], [dmy("06"), "PEAJE AUTOPISTA", "19.675,31", "", "1.000,00"], [dmy("10"), "FARMACIA SOL", "8.250,00", "", "2.000,00"], [dmy("19"), "VERDULERIA DON LUIS", "4.500,00", "", "3.000,00"], [dmy("20"), "TRANSFERENCIA RECIBIDA", "", "50.000,00", "4.000,00"]]);
+  await p.setInputFiles("#comp-file", { name: "movimientos.xlsx", mimeType: "application/vnd.ms-excel", buffer: Buffer.from(xlsx, "base64") }); await resumenListo(p);
+  igual(await secciones(p), { faltan: ["Verduleria don luis 4500", "Transferencia recibida 50000"], distintos: ["Farmacia sol"], sobran: ["Solo en la app"], coinciden: 1 }, "qué falta, qué difiere y qué sobra");
+  await tocar(p, "#comp-body .comp-si"); await p.waitForTimeout(700);
+  igual(await p.evaluate(() => [tipo, document.getElementById("inp-importe").value, document.getElementById("inp-nota").value, document.getElementById("inp-cuenta").value, document.getElementById("inp-fecha").value, movs.length]), ["Gasto", "4.500", "Verduleria don luis", cta, ym + "-19", 3], "el formulario queda completo y no guardó nada todavía");
+  await tocar(p, "#btn-guardar"); await p.waitForTimeout(1200);
+  cierto(await p.evaluate(() => document.getElementById("modal-comparar").classList.contains("open")), "al guardar vuelve a la comparación");
+  igual((await secciones(p)).faltan, ["Transferencia recibida 50000"], "y ya no falta");
+  await tocar(p, "#comp-body .comp-fila .cierre-x"); await p.waitForTimeout(300);
+  cierto(/No te falta cargar nada/.test(await texto(p, "#comp-body .comp-res")), "descartar un renglón lo saca de la lista");
+});
+
+escenario("Comparar con el resumen (CSV de Windows y texto pegado): acentos bien, y se cargan varias juntas", async ({ p }) => {
+  const [cta, ym] = await p.evaluate(() => [getCuentas()[0], addMonths(currentYM(), -1)]), dmy = d => `${d}/${ym.slice(5)}/${ym.slice(0, 4)}`;
+  await abrirResumen(p, "c:" + cta);
+  await p.setInputFiles("#comp-file", { name: "mov.csv", mimeType: "text/csv", buffer: Buffer.from(`Fecha;Descripción;Importe;Saldo\n${dmy("03")};Panadería Ñandú;-1.200,50;10,00\n${dmy("04")};Kiosco;-900,00;20,00\n`, "latin1") }); await resumenListo(p);
+  igual((await secciones(p)).faltan, ["Panadería Ñandú 1200.5", "Kiosco 900"], "lee el CSV con punto y coma");
+  await tocar(p, ".comp-todas"); await p.waitForTimeout(500);
+  await p.evaluate(() => confirmarImport()); await p.waitForTimeout(1100);
+  igual(await p.evaluate(() => [movs.length, movs.reduce((s, m) => s + m.importe, 0), movs.every(m => m.tipo === "Gasto"), document.getElementById("modal-comparar").classList.contains("open")]), [2, 2100.5, true, true], "las dos cargadas y de vuelta en la lista");
+  await p.evaluate(() => otroResumen()); await p.fill("#comp-texto", `Kiosco\n${dmy("04")}\n-$ 900,00\nRemis\n${dmy("09")}\n-$ 3.000,00`); await tocar(p, ".comp-btn"); await p.waitForTimeout(400);
+  igual(await secciones(p), { faltan: ["Remis 3000"], distintos: [], sobran: [], coinciden: 1 }, "lo pegado desde la app del banco");
+  await p.evaluate(() => otroResumen()); await p.fill("#comp-texto", "esto no es un resumen"); await tocar(p, ".comp-btn"); await p.waitForTimeout(300);
+  cierto(/No encontré movimientos/.test(await texto(p, "#comp-estado")), "si no entiende, lo dice");
+});
+
+escenario("Comparar con el resumen: la extracción va como retiro de efectivo y el pago de la tarjeta no se ofrece como gasto", async ({ p, sembrar }) => {
+  const [cta, ym] = await p.evaluate(() => ["Galicia", addMonths(currentYM(), -1)]), d = x => `${x}/${ym.slice(5)}/${ym.slice(0, 4)}`;
+  await sembrar({ movs: [{ ...gastoBase, id: 1, importe: 500, fecha: ym + "-02", cuenta: cta, nota: "x" }] });
+  await abrirResumen(p, undefined);
+  igual(await p.evaluate(() => document.getElementById("comp-origen").value), "c:Galicia", "arranca en el banco que más usás");
+  await p.fill("#comp-texto", `${d("03")} EXTRACCION CAJERO -$ 50.000,00\n${d("04")} PAGO TARJETA VISA -$ 300.000,00\n${d("05")} SUSCRIPCION FIMA -$ 80.000,00\n${d("06")} KIOSCO -$ 900,00`); await tocar(p, ".comp-btn"); await p.waitForTimeout(400);
+  igual(await p.evaluate(() => [...document.querySelectorAll("#comp-body .comp-si")].map(b => b.textContent)), ["Cargar retiro", "Ir a Tarjetas", "Cargar", "Cargar"], "cada uno a su lugar");
+  igual(await p.evaluate(() => document.querySelectorAll(".comp-todas").length), 0, "y no se cargan en bloque");
+  await tocar(p, "#comp-body .comp-si"); await p.waitForTimeout(500);
+  igual(await p.evaluate(() => ["monto", "origen", "fecha"].map(x => document.getElementById("efectivo-" + x).value)), ["50.000", cta, ym + "-03"], "el retiro queda completo");
+  await tocar(p, "#modal-efectivo .btn-primary"); await p.waitForTimeout(1100);
+  igual(await p.evaluate(() => { const m = movs.find(x => x.importe === 50000); return [m.traspaso, m.cuentaDestino, document.getElementById("modal-comparar").classList.contains("open"), resultadoComparar().faltan.length]; }), [true, "Efectivo", true, 3], "guardado como traspaso, y vuelve a la lista");
+  await p.evaluate(() => compCargar(2)); await p.waitForTimeout(700);
+  igual(await p.evaluate(() => [tipo, document.getElementById("inv-cat").value, document.getElementById("inv-subcat").value, document.getElementById("inv-importe").value]), ["Inversion", "FCI", "Suscripción", "80.000"], "la suscripción va a Inversiones");
+});
+
+escenario("Comparar con el resumen (PDF de tarjeta): cuotas, dólares y la compra que falta va a Tarjeta", async ({ p, sembrar }) => {
+  const [tj, ym] = await p.evaluate(() => [getTarjetas()[0], addMonths(currentYM(), -1)]), dma = (d, y = ym) => `${d}/${y.slice(5)}/${y.slice(2, 4)}`;
+  const vieja = await p.evaluate(y => addMonths(y, -2), ym);
+  await sembrar({ tcs: [{ id: 1, desc: "Tienda Hogar", tarjeta: tj, cat: "Casa", moneda: "ARS", total: 60000, cuotasTotal: 6, mesInicio: await p.evaluate(y => addMonths(y, 1), vieja), mesFin: null, frecuente: false, cambios: [], fecha: vieja + "-12", nota: "" },
+    { id: 2, desc: "Netflix", tarjeta: tj, cat: "Casa", moneda: "USD", total: 9.99, cuotasTotal: 1, mesInicio: await p.evaluate(() => currentYM()), mesFin: null, frecuente: false, cambios: [], fecha: ym + "-11", nota: "" }] });
+  // Un PDF de verdad, hecho con el navegador.
+  const q = await p.context().newPage(), td = (c, a = "left") => `<td style="padding:3px 14px;text-align:${a}">${c}</td>`, tr = (a, b, c, d) => `<tr>${td(a)}${td(b)}${td(c, "right")}${td(d, "right")}</tr>`;
+  await q.setContent(`<h2>Resumen de tarjeta</h2><p>Vencimiento ${dma("28")}</p><table style="font:13px Arial">${tr("FECHA", "DETALLE", "PESOS", "DÓLARES")}${tr(dma("12", vieja), "TIENDA HOGAR 02/06", "10.000,00", "")}${tr(dma("11"), "NETFLIX.COM", "", "9,99")}${tr(dma("15"), "ZAPATERIA SUR 01/03", "20.000,00", "")}${tr(dma("16"), "SU PAGO EN PESOS", "-90.000,00", "")}</table><p>TOTAL A PAGAR 30.000,00</p>`);
+  const pdf = await q.pdf({ format: "A4" }); await q.close();
+  await abrirResumen(p, "t:" + tj);
+  await p.setInputFiles("#comp-file", { name: "visa.pdf", mimeType: "application/pdf", buffer: pdf }); await resumenListo(p);
+  igual(await secciones(p), { faltan: ["Zapateria sur 20000"], distintos: [], sobran: [], coinciden: 2 }, "reconoce la cuota vieja y los dólares; falta una");
+  await tocar(p, "#comp-body .comp-si"); await p.waitForTimeout(700);
+  igual(await p.evaluate(() => [tipo, document.getElementById("tc-desc").value, document.getElementById("tc-total").value, document.getElementById("tc-cuotas").value, document.getElementById("tc-tarjeta").value]), ["Tarjeta", "Zapateria sur", "60.000", "3", tj], "va como compra de tarjeta, con el total y las cuotas");
+  await tocar(p, "#btn-guardar"); await p.waitForTimeout(1200);
+  igual([await p.evaluate(() => tcs.length), (await secciones(p)).faltan], [3, []], "guardada, ya no falta");
+});
+
+escenario("¿Ya lo cargaste?: pregunta, «Es el mismo» no guarda ni borra lo escrito, «Es otro» guarda; repetir a propósito no pregunta", async ({ p, sembrar }) => {
+  const hoy = await p.evaluate(() => currentYMD());
+  await sembrar({ movs: [{ ...gastoBase, id: 1, importe: 19675.31, fecha: hoy, cuenta: "", nota: "Peaje Chascomus" }] });
+  await abrirCargar(p, "Gasto"); await escribir(p, "#inp-importe", "19675,30"); await escribir(p, "#inp-nota", "peaje");
+  await tocar(p, "#btn-guardar"); await p.waitForTimeout(400);
+  cierto(/casi igual/.test(await texto(p, "#modal-dialogo")), "pregunta antes de guardar");
+  await tocar(p, "#dialogo-btn-cancelar"); await p.waitForTimeout(400);
+  igual(await p.evaluate(() => [movs.length, document.getElementById("inp-nota").value]), [1, "peaje"], "no guardó y lo escrito sigue ahí");
+  await tocar(p, "#btn-guardar"); await tocar(p, "#dialogo-btn-ok"); await p.waitForTimeout(700);
+  igual(await cuenta(p), 2, "«Es otro» lo guarda");
+  await p.evaluate(() => { movs.pop(); save(); repetirMovimiento(movs[0].id, false); }); await p.waitForTimeout(500);
+  await tocar(p, "#btn-guardar"); await p.waitForTimeout(700);
+  igual(await cuenta(p), 2, "«Repetir» guarda sin preguntar");
+});
+
+escenario("Etiquetas: desde Más y tocando la pastilla, con el total que cruza categorías", async ({ p, sembrar }) => {
+  const ym = await hoyYM(p);
+  await sembrar({ movs: [{ ...gastoBase, id: 1, importe: 1000, fecha: ym + "-01", cuenta: "", nota: "nafta #vacaciones" }, { ...gastoBase, id: 2, cat: "Comida", importe: 500, fecha: ym + "-01", cuenta: "", nota: "cena #Vacaciones" }] });
+  await tocar(p, '.tab[data-tab="mas"]'); await p.waitForTimeout(400); await tocar(p, '.mas-item[data-mas="etiquetas"]'); await p.waitForTimeout(400);
+  cierto(/#vacaciones[\s\S]*2 movimientos[\s\S]*1\.500/i.test(await texto(p, "#etiquetas-body")), "la lista muestra el total");
+  await tocar(p, "#etiquetas-body .etq-fila"); await p.waitForTimeout(300);
+  cierto(/En qué[\s\S]*1\.000[\s\S]*500/i.test(await texto(p, "#etiquetas-body")), "y el detalle por categoría");
+  await p.evaluate(() => cerrarEtiquetas()); await p.waitForTimeout(500);
+  await tocar(p, "tx-item .tag-chip"); await p.waitForTimeout(400);
+  igual(await p.evaluate(() => [document.getElementById("modal-etiquetas").classList.contains("open"), document.getElementById("etiquetas-title").textContent.toLowerCase(), document.querySelectorAll(".modal-overlay.open").length]), [true, "#vacaciones", 1], "la pastilla abre su etiqueta y no el editor");
+});
+
+escenario("Los avisos que salen solos al abrir no interrumpen una carga: esperan a que termines", async ({ p, sembrar }) => {
+  const ym = await hoyYM(p);
+  await p.evaluate(() => localStorage.setItem("__e2eNovedades", "300"));   // hay novedades sin ver
+  await sembrar({ movs: [{ ...gastoBase, id: 1, importe: 1000, fecha: ym + "-01", cuenta: "" }] });
+  await abrirCargar(p, "Gasto"); await escribir(p, "#inp-importe", "777"); await p.waitForTimeout(6500);
+  igual(await p.evaluate(() => document.querySelectorAll(".modal-overlay.open").length), 0, "mientras cargás no aparece nada encima");
+  await tocar(p, "#btn-guardar"); await p.waitForTimeout(700);
+  igual(await cuenta(p), 2, "el toque en Guardar guarda");
+  await p.evaluate(() => { document.activeElement.blur(); showPage("mov"); });
+  await p.waitForFunction(() => document.getElementById("modal-novedades").classList.contains("open"), null, { timeout: 12000 });
+});
+
 // ── Ejecución ──
 (async () => {
   const { chromium, devices } = cargarPlaywright();
@@ -549,7 +659,7 @@ escenario("Carga rápida: doble toque en «Cargar» no tapa el «Revisá y tocá
     p.on("pageerror", e => errores.push(e.message));
     // Sin red externa: los CDN y las APIs (inflación, cotizaciones) se cortan para que corra igual en cualquier lado.
     await p.route(u => !u.href.startsWith("http://127.0.0.1"), r => r.abort());
-    await p.addInitScript(() => { localStorage.setItem("fonboarded", "1"); localStorage.setItem("fultimobackup", new Date().toISOString()); localStorage.setItem("fnovvisto", "9999"); });
+    await p.addInitScript(() => { localStorage.setItem("fonboarded", "1"); localStorage.setItem("fultimobackup", new Date().toISOString()); localStorage.setItem("fnovedadesvista", localStorage.getItem("__e2eNovedades") || "9999"); });
     const cargar = async () => { await p.goto(base); await p.waitForTimeout(1200); };
     // Recarga con datos propios: se escriben en el almacenamiento como los guardaría la app y se vuelve a arrancar.
     const sembrar = async ({ movs: m = [], tcs: t = [] }) => {

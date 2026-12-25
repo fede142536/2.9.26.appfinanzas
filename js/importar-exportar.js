@@ -394,6 +394,7 @@ async function confirmarImport(){
   closeImportModal();showToast(`${cantidad} registros importados ✓`);
   document.getElementById("xlsx-status").textContent="";
   renderImportHistory();
+  if(typeof volverAComparar==="function") volverAComparar();
 }
 
 // ═══════════════════════════════════════════

@@ -780,7 +780,7 @@ function extraerTags(texto){
 function renderTagsChips(m){
   const tags=extraerTags(m.nota);
   if(!tags.length) return "";
-  return `<div class="tx-tags">${tags.map(t=>`<span class="tag-chip">#${t}</span>`).join("")}</div>`;
+  return `<div class="tx-tags">${tags.map(t=>`<button type="button" class="tag-chip" aria-label="Ver cuánto sumó #${t}" onclick="event.stopPropagation();abrirEtiquetas('${t}')">#${t}</button>`).join("")}</div>`;
 }
 function fmtS(n){
   return fmt(n);

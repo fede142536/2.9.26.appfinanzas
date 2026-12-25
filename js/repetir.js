@@ -50,6 +50,7 @@ function repetirMovimiento(id, esTc){
   if(!d.r){ showToast(d.motivo); return false; }
   showPage('cargar', document.querySelector('.nav-btn[onclick*="\'cargar\'"]'));
   aplicarRepeticion(d);
+  repitiendoId=id;   // lo estás repitiendo a propósito: al guardar no se pregunta si ya lo cargaste
   window.scrollTo(0,0);
   showToast("🔁 Repetido con la fecha de hoy: ajustá lo que haga falta y tocá Guardar");
   return true;

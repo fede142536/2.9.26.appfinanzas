@@ -78,7 +78,7 @@ function abrirSacarEfectivo(){
     <button type="button" class="btn-sm" style="width:100%;margin-top:8px" onclick="cerrarSacarEfectivo()">Cancelar</button>`;
   document.getElementById("modal-efectivo").classList.add("open");
 }
-function cerrarSacarEfectivo(){ document.getElementById("modal-efectivo").classList.remove("open"); }
+function cerrarSacarEfectivo(){ document.getElementById("modal-efectivo").classList.remove("open"); if(typeof volverAComparar==="function") volverAComparar(); }
 function guardarSacarEfectivo(){
   const monto=parseFloat(limpiarImporte(document.getElementById("efectivo-monto").value));
   const origen=document.getElementById("efectivo-origen").value, destino=document.getElementById("efectivo-destino").value;
