@@ -721,6 +721,7 @@ async function guardar(){
     if(movs.length+tcs.length>antes) guardadoTs=Date.now();
     guardando=false;
     if(btn) btn.disabled=false;
+    if(typeof guardarBorradorYa==="function") guardarBorradorYa();   // guardado: ya no queda nada pendiente
   }
 }
 

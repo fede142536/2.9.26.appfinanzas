@@ -414,6 +414,122 @@ escenario("Balance a tu medida: destildar un gasto cambia el número", async ({ 
   cierto(/1\.300\.000/.test(await p.evaluate(() => document.getElementById("page-mov").innerText)), "el balance tiene que ser 2.000.000 − 700.000 = 1.300.000");
 });
 
+// ── Que un movimiento no se pueda perder ──
+const enDisco = p => p.evaluate(() => JSON.parse(localStorage.getItem("fmovs3") || "[]").map(m => m.nota).sort());
+const altaDirecta = (p, nota) => p.evaluate(n => { movs.unshift({ id: Date.now() + Math.floor(Math.random() * 1000), tipo: "Gasto", cat: "Supermercado", subcat: "", importe: 1000, moneda: "ARS", fecha: currentYMD(), tags: [], cuenta: "", nota: n }); save(); }, nota);
+async function otraVentana(p) {
+  const q = await p.context().newPage();
+  await q.route(u => !u.href.startsWith("http://127.0.0.1"), r => r.abort());
+  await q.goto(p.url()); await q.waitForTimeout(1200);
+  return q;
+}
+const texto = (p, sel) => p.evaluate(s => { const e = document.querySelector(s); return e && e.style.display !== "none" ? e.innerText : ""; }, sel);
+
+escenario("Una compra a medio cargar no se pierde: avisa en Movimientos, sobrevive a cerrar la app y se guarda una vez", async ({ p }) => {
+  await abrirCargar(p, "Gasto");
+  await escribir(p, "#inp-importe", "4500");
+  await escribir(p, "#inp-nota", "verduleria");
+  await p.evaluate(() => { document.activeElement.blur(); showPage("mov"); }); await p.waitForTimeout(400);
+  cierto(/sin guardar.*gasto de \$4\.500 · verduleria/.test(await texto(p, "#mov-borrador-aviso")), "en Movimientos avisa qué quedó sin guardar: " + await texto(p, "#mov-borrador-aviso"));
+  igual(await cuenta(p), 0, "un borrador no es un movimiento");
+  await p.reload(); await p.waitForTimeout(1200);
+  cierto(/4\.500/.test(await texto(p, "#mov-borrador-aviso")), "el aviso sigue después de cerrar y abrir la app");
+  await tocar(p, "#mov-borrador-aviso .btn-sm"); await p.waitForTimeout(500);
+  igual(await p.evaluate(() => [document.getElementById("page-cargar").classList.contains("active"), document.getElementById("inp-importe").value, document.getElementById("inp-nota").value]), [true, "4.500", "verduleria"], "«Seguir» muestra lo que habías escrito");
+  cierto(/Recuperé/.test(await texto(p, "#cargar-borrador-aviso")), "en Cargar dice que lo recuperó");
+  await tocar(p, "#btn-guardar"); await p.waitForTimeout(700);
+  igual(await enDisco(p), ["verduleria"], "se guarda una sola vez");
+  await p.evaluate(() => showPage("mov")); await p.waitForTimeout(300);
+  igual([await texto(p, "#mov-borrador-aviso"), await texto(p, "#cargar-borrador-aviso")], ["", ""], "guardado, el aviso se va");
+  await p.reload(); await p.waitForTimeout(1200);
+  igual([await texto(p, "#mov-borrador-aviso"), await cuenta(p)], ["", 1], "y no vuelve al abrir la app");
+});
+
+escenario("Descartar lo que quedó sin guardar se puede deshacer, y cada tipo de carga vuelve igual", async ({ p }) => {
+  await abrirCargar(p, "Ingreso");
+  await escribir(p, "#inp-importe", "7000");
+  await p.evaluate(() => { document.activeElement.blur(); showPage("mov"); }); await p.waitForTimeout(300);
+  await tocar(p, "#mov-borrador-aviso .cierre-x"); await p.waitForTimeout(300);
+  igual([await texto(p, "#mov-borrador-aviso"), await p.evaluate(() => document.getElementById("inp-importe").value)], ["", ""], "descartado");
+  await p.evaluate(() => document.querySelector("#toast .toast-accion").click()); await p.waitForTimeout(300);
+  cierto(/ingreso de \$7\.000/.test(await texto(p, "#mov-borrador-aviso")), "«Deshacer» lo trae de vuelta");
+  const difs = await p.evaluate(() => {
+    const out = [], poner = (id, v) => { const e = document.getElementById(id); if (e.type === "checkbox") e.checked = v; else e.value = v; e.dispatchEvent(new Event("change", { bubbles: true })); };
+    const ultima = id => { const o = document.getElementById(id).options; return o[o.length - 1].value; };
+    const casos = {
+      Gasto: () => { pillMoneda("inp-moneda", "USD"); poner("inp-importe", "120"); poner("inp-cat", ultima("inp-cat")); poner("inp-subcat", ultima("inp-subcat")); poner("inp-cuenta", ultima("inp-cuenta")); poner("inp-fecha", "2026-03-04"); poner("inp-recup-switch", true); poner("inp-recup", "30"); },
+      Ingreso: () => { poner("inp-importe", "9.000"); poner("inp-cat", ultima("inp-cat")); poner("inp-nota", "x"); poner("inp-frec-ingreso", true); },
+      Inversion: () => { poner("inv-importe", "50.000"); poner("inv-cat", ultima("inv-cat")); poner("inv-subcat", ultima("inv-subcat")); poner("inv-ticker", "AL30"); poner("inv-sin-plata", true); poner("inv-fecha", "2026-02-01"); },
+      Tarjeta: () => { poner("tc-desc", "heladera"); poner("tc-total", "600.000"); poner("tc-tarjeta", ultima("tc-tarjeta")); poner("tc-cat", ultima("tc-cat")); poner("tc-cuenta", ultima("tc-cuenta")); pickCuotas(6); poner("tc-mes-inicio", "2027-02"); },
+      Cambio: () => { poner("cambio-usd", "100"); poner("cambio-ars", "150.000"); poner("cambio-nota", "mep"); }
+    };
+    Object.entries(casos).forEach(([t, f]) => {
+      vaciarFormularioDeCarga(tipo); setTipo(t); f();
+      const a = JSON.stringify(borradorDelFormulario()); vaciarFormularioDeCarga(t);
+      if (hayCargaSinGuardar()) out.push(t + " no se vació");
+      ponerBorradorEnFormulario(JSON.parse(a)); const b = JSON.stringify(borradorDelFormulario());
+      if (a !== b) out.push(t + ": " + a + " ≠ " + b);
+    });
+    return out;
+  });
+  igual(difs, [], "cada formulario vuelve igual a como estaba");
+});
+
+escenario("La versión nueva no recarga la app mientras estás cargando", async ({ p }) => {
+  await p.evaluate(() => { window.__recargas = 0; recargarApp = () => { window.__recargas++; }; });
+  await abrirCargar(p, "Gasto");
+  await escribir(p, "#inp-importe", "800");
+  await p.evaluate(() => { document.activeElement.blur(); recargarPorVersionNueva(); }); await p.waitForTimeout(6500);
+  igual(await p.evaluate(() => window.__recargas), 0, "con una carga a medias espera");
+  await tocar(p, "#btn-guardar"); await p.waitForTimeout(2000);
+  igual(await p.evaluate(() => [movs.length, window.__recargas]), [1, 0], "recién guardado tampoco interrumpe");
+  await p.waitForFunction(() => window.__recargas === 1, null, { timeout: 9000 });
+});
+
+escenario("App abierta dos veces: lo que carga una no pisa lo de la otra", async ({ p }) => {
+  await altaDirecta(p, "vieja");
+  const q = await otraVentana(p);
+  await q.evaluate(() => { ponerseAlDia = async () => false; });   // como si el celular la tuviera congelada: no se entera hasta que guarda
+  await altaDirecta(p, "de la primera"); await p.waitForTimeout(400);
+  await altaDirecta(q, "de la segunda");
+  igual(await enDisco(p), ["de la primera", "de la segunda", "vieja"], "quedan los movimientos de las dos");
+  await p.waitForTimeout(600);
+  igual(await p.evaluate(() => movs.map(m => m.nota).sort()), ["de la primera", "de la segunda", "vieja"], "la primera se pone al día sola");
+  await p.evaluate(() => { movs = movs.filter(m => m.nota !== "vieja"); save(); }); await p.waitForTimeout(300);
+  await altaDirecta(q, "otra más");
+  igual(await enDisco(p), ["de la primera", "de la segunda", "otra más"], "lo borrado en una no revive al guardar en la otra");
+});
+
+escenario("App abierta dos veces con PIN: tampoco se pierde nada, y el borrador va cifrado", async ({ p }) => {
+  // Un PIN inventado para esta prueba, con pocas vueltas de derivación para que no tarde.
+  await p.evaluate(async () => { const salt = randomSaltB64(), k = await deriveKey("482916", salt, 1000); await guardarSobre(k, salt, { fmovs3: "[]" }, { it: 1000, pl: 6 }); ENC_KEYS.forEach(x => localStorage.removeItem(x)); });
+  const entrar = async x => { await x.evaluate(async () => { pinBuffer = "482916"; await checkPin(); }); await x.waitForTimeout(700); await x.evaluate(() => document.querySelectorAll(".modal-overlay.open").forEach(o => o.classList.remove("open"))); };
+  await p.reload(); await p.waitForTimeout(900); await entrar(p);
+  const q = await otraVentana(p); await entrar(q);
+  await q.evaluate(() => { ponerseAlDia = async () => false; });
+  const cifrados = x => x.evaluate(async () => { const s = leerSobre(), d = await decryptBlob(await deriveKey("482916", s.salt, s.it), s); return JSON.parse(d.fmovs3 || "[]").map(m => m.nota).sort(); });
+  await altaDirecta(p, "A"); await p.waitForTimeout(800);
+  await altaDirecta(q, "B"); await q.waitForTimeout(800);
+  igual(await cifrados(p), ["A", "B"], "en el disco están los dos");
+  igual([await p.evaluate(() => movs.length), await q.evaluate(() => movs.length)], [2, 2], "y las dos ventanas los ven");
+  await abrirCargar(p, "Gasto"); await escribir(p, "#inp-importe", "3210"); await p.waitForTimeout(1800);
+  cierto(await p.evaluate(() => localStorage.getItem("fborrador") === null && !Object.values(localStorage).some(v => /3\.210/.test(v))), "el borrador no queda legible en el disco");
+  await p.reload(); await p.waitForTimeout(900); await entrar(p);
+  cierto(/3\.210/.test(await texto(p, "#mov-borrador-aviso")), "y vuelve al ingresar el PIN");
+});
+
+escenario("Carga rápida: doble toque en «Cargar» no tapa el «Revisá y tocá Guardar»", async ({ p }) => {
+  await abrirCargar(p, "Gasto");
+  await escribir(p, "#carga-rapida", "super 15000");
+  const h = await p.locator('.carga-rapida button:has-text("Cargar")').boundingBox(), t = () => p.touchscreen.tap(h.x + h.width / 2, h.y + h.height / 2);
+  await t(); await p.waitForTimeout(150); await t(); await p.waitForTimeout(500);
+  cierto(/Entendí/.test(await texto(p, "#carga-rapida-res")), "sigue diciendo lo que entendió");
+  await tocar(p, ".carga-rapida-guardar"); await p.waitForTimeout(700);
+  igual(await cuenta(p), 1, "«Guardar ahora» guarda");
+  await tocar(p, '.carga-rapida button:last-of-type'); await p.waitForTimeout(300);
+  cierto(/Escribí algo/.test(await texto(p, "#carga-rapida-res")), "con todo vacío vuelve a pedir que escribas");
+});
+
 // ── Ejecución ──
 (async () => {
   const { chromium, devices } = cargarPlaywright();

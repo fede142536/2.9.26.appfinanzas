@@ -20,7 +20,8 @@ function ejecutarAtajo(accion){
   if(!ATAJOS_VALIDOS.includes(accion)) return false;
   if(accion==="cierre"){ abrirCierreMes(); return true; }
   abrirCarga();
-  if(accion==="gasto" || accion==="ingreso") setTipo(accion==="gasto" ? "Gasto" : "Ingreso");
+  const pendiente=typeof hayCargaSinGuardar==="function" && hayCargaSinGuardar();   // no se cambia el tipo de lo que quedó sin guardar
+  if(!pendiente && (accion==="gasto" || accion==="ingreso")) setTipo(accion==="gasto" ? "Gasto" : "Ingreso");
   const campo=document.getElementById(accion==="rapida" ? "carga-rapida" : "inp-importe");
   // Con un pequeño retraso: el teclado no sube si se enfoca mientras la pantalla todavía se está mostrando.
   if(campo) setTimeout(()=>{ try{ campo.focus(); }catch(e){ /* sin foco */ } }, 250);

@@ -123,6 +123,7 @@ function showPage(id,btn){
   // si se hace primero el navegador recorta la posición al alto viejo (más corto) y quedás
   // más arriba de donde estabas.
   window.scrollTo(0, PAGINAS_SIEMPRE_ARRIBA.includes(id) ? 0 : (scrollPorPagina[id]||0));
+  if(typeof guardarBorradorYa==="function") guardarBorradorYa();   // si dejaste algo a medio cargar, se guarda como borrador y se avisa en Movimientos
   if(typeof fabCargarMostrar==="function") fabCargarMostrar();   // el botón del perro vuelve a verse al cambiar de pantalla
 }
 // El menú lateral ya no tiene botón para "Cargar" (ver punto 1) — showPage() ahora

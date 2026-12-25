@@ -9,7 +9,7 @@
 // mientras todo ya estaba cargado en JS. Si el usuario NUNCA activó un PIN, isEncActive()
 // da false siempre y getSensitiveRaw/setSensitiveRaw se comportan exactamente igual que
 // localStorage.getItem/setItem de toda la vida: cero cambio de comportamiento ni overhead.
-const ENC_KEYS = ["fmovs3","ftcs3","fcustom3","fmetas","fimphist3","fcuentas","ftarjetas","fpresup","fcatorder","ficons","fpapelera","fvalfondos","fprecios","fsplits","fsaldoscta","freglas"];
+const ENC_KEYS = ["fmovs3","ftcs3","fcustom3","fmetas","fimphist3","fcuentas","ftarjetas","fpresup","fcatorder","ficons","fpapelera","fvalfondos","fprecios","fsplits","fsaldoscta","freglas","fborrador"];
 // Costo de derivar la clave desde el PIN. Los sobres viejos (v2) no lo guardaban: eran 150.000. Los nuevos (v3) lo guardan en `it`, así se puede
 // subir más adelante sin romper los datos ya guardados. Un PIN de 6 dígitos son solo 1.000.000 de combinaciones: lo que lo cuida, si alguien se
 // lleva el archivo, es que cada intento cueste (1.000.000 de vueltas de PBKDF2), no el PIN en sí.
@@ -68,12 +68,14 @@ function leerSobre(){
 // `meta` ({it, pl, pm}): iteraciones de la derivación, dígitos del PIN y modo ("a" = alfanumérico). Sin `meta` se conservan los del sobre que ya está guardado, para que
 // guardar datos nuevos nunca cambie con qué parámetros hay que abrirlo (y un sobre viejo siga siendo v2, sin `it`).
 async function guardarSobre(clave, salt, cache, meta){
-  const {iv, data}=await encryptBlob(clave, cache);
+  const foto={...cache};   // lo que se cifra es esto, aunque la memoria cambie mientras tanto
+  const {iv, data}=await encryptBlob(clave, foto);
   let previo=null; try{ previo=leerSobre(); }catch(e){ previo=null; }
   const it=meta && meta.it!==undefined ? meta.it : (previo && previo.it);
   const pl=meta && meta.pl!==undefined ? meta.pl : (previo && previo.pl);
   const pm=meta && meta.pm!==undefined ? meta.pm : (previo && previo.pm);
   localStorage.setItem("fencblob", JSON.stringify({v:it?3:2, salt, ...(it?{it}:{}), ...(pl?{pl}:{}), ...(pm?{pm}:{}), iv, data}));
+  if(typeof sobreVisto!=="undefined"){ sobreVisto=localStorage.getItem("fencblob"); baseCifrada=foto; }   // ver otra-ventana.js
   // El sobre nuevo ya se basta solo: el salt suelto del formato viejo sobra.
   localStorage.removeItem("fencsalt");
 }
@@ -145,11 +147,15 @@ function setSensitiveRaw(key, value){
     localStorage.setItem(key, value);
   }
 }
-async function persistEncBlobNow(){
-  encSaveTimer=null;
+// De a uno por vez: dos cifrados a la vez podían terminar en otro orden y dejar escrito el más viejo.
+let colaSobre=Promise.resolve();
+function enColaDelSobre(f){ const r=colaSobre.then(f); colaSobre=r.catch(()=>{}); return r; }
+function persistEncBlobNow(){ encSaveTimer=null; return enColaDelSobre(volcarSobre); }
+async function volcarSobre(){
   if(!encKey || !encCache) return;
-  const sobre=leerSobre();
   try{
+    if(typeof sumarSobreAjeno==="function" && await sumarSobreAjeno()){ marcarDatosSucios(); if(typeof invalidarResultadoInv==="function") invalidarResultadoInv(); }
+    const sobre=leerSobre();
     await guardarSobre(encKey, (sobre && sobre.salt) || randomSaltB64(), encCache);
   }catch(err){
     // Con el PIN activo el guardado real es diferido (encCache + este volcado con 400ms de
@@ -181,7 +187,7 @@ document.addEventListener("visibilitychange", ()=>{
 // es lo único de esto que el usuario llega a ver.
 const NOMBRE_CLAVE_DATOS={
   fmovs3:"tus movimientos", ftcs3:"tus tarjetas", fcustom3:"tus categorías personalizadas",
-  fmetas:"tus metas de ahorro", fpapelera:"tu papelera", fimphist3:"tu historial de importaciones",
+  fmetas:"tus metas de ahorro", fborrador:"lo que habías dejado sin guardar", fpapelera:"tu papelera", fimphist3:"tu historial de importaciones",
   fcatorder:"el orden de tus categorías", fpresup:"tus presupuestos", fvalfondos:"el valor actual de tus fondos", fprecios:"los precios de tus inversiones", fsplits:"tus desdoblamientos (splits)", fsaldoscta:"el saldo real de tus cuentas", freglas:"tus reglas automáticas",
   fcuentas:"tus cuentas", ftarjetas:"tus tarjetas guardadas", ficons:"tus íconos personalizados"
 };
@@ -766,6 +772,7 @@ async function bloquearApp(){
   if(bloqueandoApp || !appDesbloqueadaConPin()) return;
   bloqueandoApp=true;
   try{
+    if(typeof guardarBorradorYa==="function") guardarBorradorYa();   // y lo que estabas cargando
     // Primero se guarda lo pendiente: al recargar se pierde todo lo que no llegó al disco.
     if(encSaveTimer){ clearTimeout(encSaveTimer); await persistEncBlobNow(); }
   }catch(e){ /* el guardado ya avisa si falla */ }
