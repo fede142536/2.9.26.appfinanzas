@@ -22,7 +22,7 @@ function datosParaRepetir(m, hoyISO){
   if(m.tipo==="Inversion"){
     const usd=!!(m.importeUSD>0 && !(m.importe>0));
     const sub=m.cat && String(m.subcat||"").startsWith(m.cat+" ") ? String(m.subcat).slice(m.cat.length+1) : (m.subcat||"");
-    return {r:{...base, tipo:"Inversion", importe: usd ? m.importeUSD : (m.importe||0), moneda: usd?"USD":"ARS", ticker:m.ticker||"", subcat:sub, saleDeAhorro:false}, flags:{mep:m.mep===true, saleDeAhorro:false}};
+    return {r:{...base, tipo:"Inversion", importe: usd ? m.importeUSD : (m.importe||0), moneda: usd?"USD":"ARS", ticker:m.ticker||"", subcat:sub, saleDeAhorro:false}, flags:{mep:m.mep===true, soloPosicion:m.soloPosicion===true, saleDeAhorro:false}};
   }
   if(m.tipo!=="Gasto" && m.tipo!=="Ingreso") return {motivo:"Este tipo de movimiento no se puede repetir"};
   const usd=m.moneda==="USD";
@@ -40,7 +40,7 @@ function aplicarRepeticion(d){
     const sw=document.getElementById("inp-recup-switch"), monto=document.getElementById("inp-recup");
     if(sw){ sw.checked=f.recuperable>0; if(typeof toggleRecuperable==="function") toggleRecuperable(); if(f.recuperable>0 && monto) monto.value=String(f.recuperable); }
   }
-  if(d.r.tipo==="Inversion"){ chk("inv-mep", f.mep); chk("inv-sale-ahorro", false); if(typeof actualizarSaleDeAhorro==="function") actualizarSaleDeAhorro(); }
+  if(d.r.tipo==="Inversion"){ chk("inv-mep", f.mep); chk("inv-sin-plata", f.soloPosicion); chk("inv-sale-ahorro", false); if(typeof actualizarSaleDeAhorro==="function") actualizarSaleDeAhorro(); }
 }
 
 // Lo que hace el botón: arma el formulario, lleva a Cargar y avisa. `id` = id del movimiento; `esTc` = es una compra con tarjeta.

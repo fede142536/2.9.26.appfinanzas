@@ -535,7 +535,8 @@ function exportarExcel(rangoAbierto){
         ARS: (m.importe||0)*(salida?-1:1),
         USD: (m.importeUSD||0)*(salida?-1:1),
         Nota: m.nota||"",
-        Cantidad: m.cantidad>0 ? m.cantidad : ""
+        Cantidad: m.cantidad>0 ? m.cantidad : "",
+        "Solo posición": m.soloPosicion ? "Sí" : ""   // no movió plata de tu bolsillo
       };
     });
     const ws=XLSX.utils.json_to_sheet(rows);

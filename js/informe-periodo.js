@@ -28,16 +28,20 @@ function mesesDelRango(desde, hasta){
 }
 
 // Pura. Lo calculado de cada mes y del conjunto: sin hallazgos ni comparación. mesFn(ym) = movimientos del mes (fijos ya expandidos).
-function agregarPeriodo(desde, hasta, mesFn, ganFn){
+// balFn(ym) = «Mi balance» de ese mes, o null si no lo usás.
+function agregarPeriodo(desde, hasta, mesFn, ganFn, balFn){
+  const todos=[];
   const meses=[], cat={}, subs={}, fuentes={};
   const gastosGrandes=[];
   let sinCuenta=0, sinNota=0, nGastos=0, invCompras=0, invVentas=0;
   mesesDelRango(desde, hasta).forEach(ym=>{
     const lista=mesFn(ym)||[], g=ganFn ? ganFn(ym) : undefined;
-    const r=resumenDePeriodo(lista, g), t=totalesDePlata(lista, g);
+    const r=resumenDePeriodo(lista, g), t=totalesDePlata(lista, g), pers=balFn ? balFn(ym) : null;
+    todos.push(...lista);
     let ingOp=0, ingFin=0, gasOp=0, gasFin=0;
     lista.forEach(m=>{
       const v=montoARS(m);
+      if(esRestoMesPasado(m)) return;   // no es un ingreso de trabajo ni un crédito: es plata que ya estaba
       if(m.tipo==="Ingreso"){ if(esMovFinanciero(m)) ingFin+=v; else { ingOp+=v; const k=m.cat||"Sin categoría"; fuentes[k]=(fuentes[k]||0)+v; } }
       else if(esConsumo(m) && v>0){
         if(esMovFinanciero(m)) gasFin+=v;
@@ -50,18 +54,21 @@ function agregarPeriodo(desde, hasta, mesFn, ganFn){
         if(!m.cuenta || m.cuenta===CUENTA_SIN_ELEGIR) sinCuenta++;
         if(!String(m.nota||"").trim()) sinNota++;
       }
-      else if(m.tipo==="Inversion"){ if(isInvSalida(m)) invVentas+=(m.importe||0); else invCompras+=(m.importe||0); }
+      else if(m.tipo==="Inversion" && !m.soloPosicion){ if(isInvSalida(m)) invVentas+=(m.importe||0); else invCompras+=(m.importe||0); }
     });
-    meses.push({ym, hayDatos:lista.length>0, ingresos:r.ingresos, gastos:r.gastos, ahorrado:r.ahorrado, disponible:r.disponible, aMano:r.retiradoAMano,
+    meses.push({ym, hayDatos:lista.length>0, ingresos:r.ingresos, gastos:r.gastos, ahorrado:r.ahorrado, disponible:pers?pers.total:r.disponible, aMano:r.retiradoAMano,
       ingOp:r2cm(ingOp), ingFin:r2cm(ingFin), gasOp:r2cm(gasOp), gasFin:r2cm(gasFin), netoOp:r2cm(ingOp-gasOp), depositos:t.depositos, retiros:t.retiros});
   });
   const con=meses.filter(x=>x.hayDatos);
   const suma=k=>r2cm(con.reduce((s,x)=>s+x[k],0));
+  const repetidos=restosRepetidos(todos);
+  const restoIng=r2cm(repetidos.reduce((s,m)=>s+montoARS(m),0)), restoBal=balFn ? r2cm(repetidos.reduce((s,m)=>s+restoEnBalance(m),0)) : restoIng;
   const totalCat=Object.values(cat).reduce((s,x)=>s+x,0);
   const categorias=Object.entries(cat).sort((a,b)=>b[1]-a[1]).map(([c,monto])=>({cat:c, monto:r2cm(monto), pct:totalCat>0?Math.round(monto/totalCat*1000)/10:0,
     subs:Object.values(subs).filter(s=>s.cat===c).sort((a,b)=>b.total-a.total).slice(0,3).map(s=>({sub:s.sub, monto:r2cm(s.total)}))}));
   return {desde, hasta, hayDatos:con.length>0, mesesConDatos:con.length, meses,
-    ingresos:suma("ingresos"), gastos:suma("gastos"), ahorrado:suma("ahorrado"), disponible:suma("disponible"),
+    resto:restoIng, miBalance:!!(balFn && con.length && balFn(con[0].ym)),
+    ingresos:r2cm(suma("ingresos")-restoIng), gastos:suma("gastos"), ahorrado:suma("ahorrado"), disponible:r2cm(suma("disponible")-restoBal),
     ingOp:suma("ingOp"), ingFin:suma("ingFin"), gasOp:suma("gasOp"), gasFin:suma("gasFin"), netoOp:suma("netoOp"),
     depositos:suma("depositos"), retiros:suma("retiros"), invCompras:r2cm(invCompras), invVentas:r2cm(invVentas),
     categorias, subs:Object.values(subs), fuentes:Object.entries(fuentes).sort((a,b)=>b[1]-a[1]).map(([c,monto])=>({cat:c, monto:r2cm(monto)})),
@@ -118,16 +125,16 @@ function hallazgosDelPeriodo(inf, ant){
 }
 
 // Pura. El informe completo de desde a hasta, con la comparación contra el mismo rango un año antes.
-function informeDePeriodo(desde, hasta, mesFn, ganFn){
-  const inf=agregarPeriodo(desde, hasta, mesFn, ganFn);
+function informeDePeriodo(desde, hasta, mesFn, ganFn, balFn){
+  const inf=agregarPeriodo(desde, hasta, mesFn, ganFn, balFn);
   // Serie mensual de cada fuente de ingreso (para ver si, por ejemplo, el sueldo bajó)
   const serie={};
   mesesDelRango(desde, hasta).forEach(ym=>{
-    (mesFn(ym)||[]).filter(m=>m.tipo==="Ingreso" && !esMovFinanciero(m)).forEach(m=>{ const c=m.cat||"Sin categoría"; (serie[c]=serie[c]||{})[ym]=(serie[c][ym]||0)+montoARS(m); });
+    (mesFn(ym)||[]).filter(m=>m.tipo==="Ingreso" && !esMovFinanciero(m) && !esRestoMesPasado(m)).forEach(m=>{ const c=m.cat||"Sin categoría"; (serie[c]=serie[c]||{})[ym]=(serie[c][ym]||0)+montoARS(m); });
   });
   inf.serieFuentes={};
   Object.entries(serie).forEach(([c,porMes])=>{ const ks=Object.keys(porMes).sort(); const vals=ks.map(k=>r2cm(porMes[k])); vals.firstYm=ks[0]; vals.lastYm=ks[ks.length-1]; inf.serieFuentes[c]=vals; });
-  const ant=agregarPeriodo(addMonths(desde,-12), addMonths(hasta,-12), mesFn, ganFn);
+  const ant=agregarPeriodo(addMonths(desde,-12), addMonths(hasta,-12), mesFn, ganFn, balFn);
   // La comparación por categoría contra el año anterior
   const antCat=Object.fromEntries(ant.categorias.map(c=>[c.cat,c.monto]));
   inf.categorias.forEach(c=>{ c.antes=antCat[c.cat]||0; c.delta= ant.hayDatos && c.antes>0 ? Math.round((c.monto/c.antes-1)*100) : null; });
@@ -144,6 +151,7 @@ function informeComoTexto(inf){
   L.push(`Sin créditos ni inversiones: ingresos ${F(inf.ingOp)} · gastos ${F(inf.gasOp)} · resultado ${inf.netoOp<0?"−":""}${F(Math.abs(inf.netoOp))}`, "");
   L.push("Mes a mes (ingresos / gastos / disponible):");
   inf.meses.filter(x=>x.hayDatos).forEach(x=>L.push(`• ${mesCortoInforme(x.ym)}: ${F(x.ingresos)} / ${F(x.gastos)} / ${x.disponible<0?"−":""}${F(Math.abs(x.disponible))}`));
+  if(inf.resto>0) L.push(TEXTO_RESTO(inf.resto));
   L.push("", "En qué se fue la plata:");
   inf.categorias.slice(0,6).forEach(c=>L.push(`• ${c.cat}: ${F(c.monto)} (${Math.round(c.pct)}%)${c.delta!==null?` · ${c.delta>=0?"+":""}${Number(c.delta).toLocaleString("es-AR")}% vs año anterior`:""}`));
   if(inf.hallazgos.length){ L.push("", "Para tener en cuenta:"); inf.hallazgos.forEach(h=>L.push(`${h.icono} ${h.texto}`)); }
@@ -166,8 +174,8 @@ function informeHTML(inf){
   const fuentes=inf.fuentes.slice(0,5).map(f=>`<div class="informe-fila"><span>${getIcon(f.cat,"💰")} ${escapeHtml(f.cat)}</span><strong>${fmtTotal(f.monto)}</strong></div>`).join("");
   const grandes=inf.gastosGrandes.map(g=>`<div class="informe-fila"><span>${escapeHtml(fmtDiaMes(g.fecha))} · ${escapeHtml(g.desc)} <span class="txt-muted">${escapeHtml(g.cat)}</span></span><strong>${fmtTotal(g.monto)}</strong></div>`).join("");
   const hall=inf.hallazgos.map(h=>`<p class="cierre-nota"><span class="nota-ico" aria-hidden="true">${h.icono}</span><span>${escapeHtml(h.texto)}</span></p>`).join("");
-  return `<div class="cierre-hero"><div class="txt-xs txt-muted">Disponible en el período</div><div class="cierre-hero-num" style="color:${col};--n:${informeFmt(inf.disponible).length}">${informeFmt(inf.disponible)}</div></div>
-    ${cifras3HTML([{etq:"Ingresos", valor:fmtTotal(inf.ingresos), color:"var(--success)"}, {etq:"Gastos", valor:fmtTotal(inf.gastos), color:"var(--danger)"}, {etq:"Ahorrado", valor:fmtTotal(inf.ahorrado), color:"var(--save)"}])}
+  return `<div class="cierre-hero"><div class="txt-xs txt-muted">Disponible en el período${inf.miBalance?" · Mi balance":""}</div><div class="cierre-hero-num" style="color:${col};--n:${informeFmt(inf.disponible).length}">${informeFmt(inf.disponible)}</div></div>
+    ${cifras3HTML([{etq:"Ingresos", valor:fmtTotal(inf.ingresos), color:"var(--success)"}, {etq:"Gastos", valor:fmtTotal(inf.gastos), color:"var(--danger)"}, {etq:"Ahorrado", valor:fmtTotal(inf.ahorrado), color:"var(--save)"}])}${notaRestoHTML(inf.resto)}
     <div class="cierre-sec">Para tener en cuenta</div>${hall}
     <div class="cierre-sec">Mes a mes</div>${informeTablaHTML(inf)}
     <p class="txt-xs txt-muted" style="margin:6px 0 0;line-height:1.4">“Sin créd./inv.” deja afuera créditos, préstamos, inversiones y MEP: es lo que de verdad entró y salió de tu bolsillo.</p>
@@ -194,7 +202,7 @@ function renderInforme(){
   if(h && h.value!==informeHasta) h.value=informeHasta;
   const comp=document.getElementById("informe-compartir"), compT=document.getElementById("informe-compartir-texto");
   if(!informeRangoValido()){ cuerpo.innerHTML=`<p class="txt-sm txt-muted" style="margin:12px 0">Elegí un período: el mes de inicio tiene que ser anterior o igual al de fin.</p>`; if(comp) comp.style.display="none"; if(compT) compT.style.display="none"; return; }
-  const inf=informeDePeriodo(informeDesde, informeHasta, getMesMov, e=>gananciaInvDelMes(e, movs));
+  const inf=informeDePeriodo(informeDesde, informeHasta, getMesMov, e=>gananciaInvDelMes(e, movs), balancePersDelMes);
   cuerpo.innerHTML=informeHTML(inf);
   if(comp) comp.style.display=inf.hayDatos ? "" : "none"; if(compT) compT.style.display=inf.hayDatos ? "" : "none";
 }
@@ -331,7 +339,7 @@ function dibujarInforme(canvas, inf){
   const hall=inf.hallazgos.slice(0,INFORME_IMG_MAX_HALLAZGOS), masHall=inf.hallazgos.length-hall.length;
   return imgLienzo(canvas, (ctx)=>{
     let y=imgCabecera(ctx, {titulo:"Enola · Informe", sub:inf.desde===inf.hasta ? mesLbl(inf.desde) : `${mesLbl(inf.desde)} a ${mesLbl(inf.hasta)}`,
-      etiqueta:"Disponible en el período", valor:imgMonto(inf.disponible), color:inf.disponible>=0?IMG.save:IMG.gasto,
+      etiqueta:"Disponible en el período"+(inf.miBalance?" · Mi balance":""), valor:imgMonto(inf.disponible), color:inf.disponible>=0?IMG.save:IMG.gasto,
       cols:[{etiqueta:"Ingresos", valor:fmtTotal(inf.ingresos), color:IMG.ing}, {etiqueta:"Gastos", valor:fmtTotal(inf.gastos), color:IMG.gasto}, {etiqueta:"Ahorrado", valor:fmtTotal(inf.ahorrado), color:IMG.save}],
       extra:{etiqueta:"Sin créditos ni inversiones", valor:imgMonto(inf.netoOp), color:inf.netoOp>=0?IMG.save:IMG.gasto}});
     y=imgSeccion(ctx, y, "Mes a mes");
@@ -360,7 +368,7 @@ async function entregarPNG(canvas, nombre, titulo){
 }
 function informeActual(){
   if(!informeRangoValido()) return null;
-  const inf=informeDePeriodo(informeDesde, informeHasta, getMesMov, e=>gananciaInvDelMes(e, movs));
+  const inf=informeDePeriodo(informeDesde, informeHasta, getMesMov, e=>gananciaInvDelMes(e, movs), balancePersDelMes);
   if(!inf.hayDatos){ showToast("No hay movimientos para compartir"); return null; }
   return inf;
 }

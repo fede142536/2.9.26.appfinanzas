@@ -1437,6 +1437,7 @@ body:has(.modal-overlay.open),body:has(#side-menu.open){overflow:hidden}
   -webkit-backdrop-filter:none;backdrop-filter:none;border-radius:var(--radius-lg);font-size:var(--fs-md);z-index:10004;
   box-shadow:var(--shadow-pop);transform:translate(-50%,16px);opacity:0;pointer-events:none;
   transition:transform var(--dur-2) var(--ease),opacity var(--dur-2) var(--ease)}
+body:has(#page-cargar.active) .toast:not(.sobre-error){bottom:calc(166px + var(--safe-b) + var(--kb,0px) + var(--toast-extra,0px))}   /* en Cargar, arriba del botón Guardar: antes lo tapaba */
 .toast.show{transform:translate(-50%,0);opacity:1;transition:transform var(--dur-3) var(--ease),opacity var(--dur-2) var(--ease)}
 .toast.sobre-error{bottom:calc(var(--toast-extra,0px) + var(--sp-3) + var(--kb,0px))}   /* apoyado sobre el aviso de error, sin los 96 px que libran al perro (ese aviso ya lo tapa) */
 .toast.show.con-accion{pointer-events:auto}   /* un aviso común deja pasar el toque a lo que tapa; el que trae botón lo recibe */
@@ -2158,7 +2159,7 @@ body.con-tabbar .header{padding-left:16px}
 body.con-tabbar .page{padding-bottom:calc(var(--tabbar-h) + env(safe-area-inset-bottom,0px))}
 body.con-tabbar .save-bar{bottom:calc(var(--tabbar-h) + env(safe-area-inset-bottom,0px));padding-bottom:12px}
 /* Escribiendo (teclado abierto): la barra se va y el Guardar vuelve al borde. */
-body.con-tabbar.escribiendo .tabbar{transform:translateY(110%)}
+body.con-tabbar.escribiendo .tabbar{transform:translateY(110%);pointer-events:none}
 body.con-tabbar.escribiendo .save-bar{bottom:0;padding-bottom:calc(12px + env(safe-area-inset-bottom,0px))}
 /* Hoja "Más" */
 .mas-lista{display:flex;flex-direction:column;padding-bottom:calc(var(--sp-3) + env(safe-area-inset-bottom,0px))}

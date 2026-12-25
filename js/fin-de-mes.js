@@ -63,9 +63,10 @@ function finDeMesActual(){
   const gan=typeof gananciaInvDelMes==="function" ? gananciaInvDelMes(ym) : undefined;
   return proyeccionFinDeMes(hoy, {
     mesFn:getMesMov,
-    disponibleHoy:resumenDePeriodo(mes, gan).disponible,
+    disponibleHoy:balanceVisibleDelMes(ym, resumenDePeriodo(mes, gan).disponible),
     porCobrar:ingresosFrecPorCobrar(ym, hoy).filter(v=>v.moneda==="ARS").reduce((s,v)=>s+v.monto,0),
-    tarjetaPorPagar:tarjetaPorPagarARS(ym, movs)
+    // Si en «Mi balance» tildaste los consumos con tarjeta del mes, ya están restados: no se restan otra vez como resumen por pagar.
+    tarjetaPorPagar:usaMiBalance() && balancePersTildado("x:tarjetas", leerBalancePers()) ? 0 : tarjetaPorPagarARS(ym, movs)
   });
 }
 
@@ -97,7 +98,7 @@ function abrirFinDeMes(){
       <div class="fdm-total-val" style="color:${ok?"var(--success)":"var(--danger)"}">≈ ${fmtTotal(Math.abs(p.final))}</div>
       <div class="fdm-nota">Quedan ${p.restan} ${p.restan===1?"día":"días"} de ${mesLbl(p.ym).split(" ")[0].toLowerCase()}.</div>
     </div>
-    ${fila("Balance de hoy", p.disponibleHoy, p.disponibleHoy<0?"−":"", "El de Movimientos: ya descuenta tus gastos fijos del mes, pagados o no.")}
+    ${fila(usaMiBalance()?"Mi balance de hoy":"Balance de hoy", p.disponibleHoy, p.disponibleHoy<0?"−":"", "El de Movimientos: ya descuenta tus gastos fijos del mes, pagados o no.")}
     ${p.porCobrar?fila("Ingresos fijos por cobrar", p.porCobrar, "+ "):""}
     ${p.tarjeta?fila("Resúmenes de tarjeta por pagar", p.tarjeta, "− "):""}
     ${p.metodo!=="sin-datos" && p.metodo!=="ultimo-dia" ? fila("Gasto del día a día que suele venir", p.variable, "− ", escapeHtml(metodoTxt)) : `<p class="fdm-nota" style="margin:10px 0">${escapeHtml(metodoTxt)}</p>`}

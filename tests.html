@@ -12278,13 +12278,13 @@ test("Balance a tu medida: rescates de FCI como ingreso y suscripciones como gas
   const fci=(id,sub,imp,extra)=>({id,tipo:"Inversion",cat:"FCI",subcat:sub,ticker:"BCMMA",importe:imp,moneda:"ARS",fecha:"2026-08-10",...extra});
   const lista=[fci(1,"Suscripción",50000), fci(2,"Rescate capital",20000), fci(3,"Rendimiento",700), fci(4,"Suscripción",1000,{moneda:"USD"}),
     {id:5,tipo:"Inversion",cat:"CEDEARs",subcat:"CEDEARs Compra SPY",ticker:"SPY",importe:9999,moneda:"ARS",fecha:"2026-08-10"}];
-  igual(fciDelPeriodo(lista), {rescates:20000, suscripciones:50000}, "sin rendimiento, sin USD y sin cedears");
+  igual(fciDelPeriodo(lista), {rescates:20700, suscripciones:50000}, "el rendimiento también es plata que sale del fondo; sin USD y sin cedears");
   const items=balancePersItems(lista, {ars:0,cajaARS:0}, [], [], []);
-  cierto(items.ingresos.some(i=>i.clave==="x:fciRescate" && i.monto===20000), "el rescate es un ingreso");
+  cierto(items.ingresos.some(i=>i.clave==="x:fciRescate" && i.monto===20700), "el rescate es un ingreso");
   cierto(items.gastos.some(i=>i.clave==="x:fciSuscripcion" && i.monto===50000), "la suscripción es un gasto");
   igual(balancePersTildado("x:fciRescate", {v:{}}) && balancePersTildado("x:fciSuscripcion", {v:{}}), true, "vienen tildados");
-  igual(balancePersCalcular(items, {v:{}}).total, -30000, "20.000 − 50.000");
-  igual(balancePersCalcular(items, {v:{"x:fciSuscripcion":false}}).total, 20000, "destildando la suscripción");
+  igual(balancePersCalcular(items, {v:{}}).total, -29300, "20.700 − 50.000");
+  igual(balancePersCalcular(items, {v:{"x:fciSuscripcion":false}}).total, 20700, "destildando la suscripción");
   igual(balancePersItems([fci(6,"Suscripción",5000)], {ars:0,cajaARS:0}, [], [], []).ingresos.some(i=>i.clave==="x:fciRescate"), false, "sin rescates no hay renglón");
 });
 
@@ -12384,6 +12384,42 @@ test("Conciliar: si el balance de la app tiene de más, avisa de los rescates qu
     {id:2, tipo:"Inversion", cat:"FCI", subcat:"FCI Rescate capital", ticker:"Frasco", importe:30000, moneda:"ARS", fecha:"2026-12-23", tags:[]}];
   const r=conciliarMes({ym:"2026-12", real:100000, lista, ganInv:{cajaARS:0}, extra:{}, personal:{total:130000}});
   cierto(r.pistas.some(p=>p.id==="rescates" && /Solo cierra la posición/.test(p.detalle)), "sugiere marcar el rescate");
+});
+
+// Mi balance con el motor real de inversiones: lo que entra y sale de un FCI tiene que dar la plata que se movió de verdad, una sola vez.
+const FCI_T=(id,sub,imp,fecha,extra)=>({id,tipo:"Inversion",cat:"FCI",subcat:"FCI "+sub,ticker:"FONDOX",importe:imp,moneda:"ARS",fecha,tags:[],...extra});
+const netoFciT=(lista,ym)=>{ const del=lista.filter(m=>m.fecha.startsWith(ym)), res=calcularResultadoInv(lista,{}), g=res.gananciaPorMes[ym]||{ars:0}, c=res.cajaPorMes[ym]||{ars:0};
+  return balancePersCalcular(balancePersItems(del, {ars:g.ars, cajaARS:c.ars}, [], [], [], res), {v:{}}).total; };
+test("Mi balance: la ganancia de un FCI no se cuenta dos veces", ()=>{
+  igual(netoFciT([FCI_T(1,"Suscripción",100000,"2026-12-04"), FCI_T(2,"Rescate capital",103000,"2026-12-16")], "2026-12"), 3000, "puse 100.000 y saqué 103.000: quedan 3.000, no 6.000");
+  igual(netoFciT([FCI_T(1,"Suscripción",100000,"2026-10-04"), FCI_T(2,"Rescate capital",150000,"2026-12-16")], "2026-12"), 150000, "lo que entró este mes es el rescate entero, una vez");
+  igual(netoFciT([FCI_T(1,"Suscripción",100000,"2026-10-04"), FCI_T(2,"Rendimiento",5000,"2026-12-16")], "2026-12"), 5000, "un rendimiento también entra: antes no sumaba en ningún lado");
+});
+test("Mi balance: un rescate ligado a un retiro del fondo de ahorro suma una sola vez", ()=>{
+  const lista=[FCI_T(1,"Suscripción",100000,"2026-10-04"), FCI_T(2,"Rescate capital",40000,"2026-12-16"),
+    {id:3,tipo:"Gasto",cat:"Ahorro",subcat:"",importe:40000,moneda:"ARS",fecha:"2026-12-16",tags:[],usaAhorro:true,traspaso:true,origenInvId:2}];
+  igual(netoFciT(lista, "2026-12"), 40000);
+});
+test("«Solo cierra la posición» tampoco suma ganancia, aunque el monto supere el capital", ()=>{
+  const lista=[FCI_T(1,"Suscripción",1000,"2026-10-04"), FCI_T(2,"Rescate capital",30000,"2026-12-23",{soloPosicion:true})];
+  igual(netoFciT(lista, "2026-12"), 0);
+  igual((calcularResultadoInv(lista,{}).capitalPorTicker.FONDOX||{}).ars, 0, "la posición queda cerrada igual");
+  igual(dolaresAMano([{id:1,tipo:"Inversion",subcat:"Venta",importeUSD:50,importe:0,soloPosicion:true}]), 0, "ni mueve dólares");
+  igual(resumenDeCuenta([lista[1]]).entro, 0, "ni suma en el resumen de la cuenta");
+  igual(datosParaRepetir(lista[1], "2026-12-24").flags.soloPosicion, true, "repetirlo conserva la marca");
+});
+test("«Resto mes pasado» cuenta una sola vez al sumar varios meses", ()=>{
+  const M=(id,tipo,cat,importe,fecha)=>({id,tipo,cat,subcat:"",importe,moneda:"ARS",fecha,tags:[]});
+  const l=[M(1,"Ingreso","Resto mes pasado",10000,"2026-01-01"), M(2,"Ingreso","Salario",100000,"2026-01-05"), M(3,"Gasto","Super",60000,"2026-01-10"),
+    M(4,"Ingreso","Resto mes pasado",50000,"2026-02-01"), M(5,"Ingreso","Salario",100000,"2026-02-05"), M(6,"Gasto","Super",70000,"2026-02-10")];
+  const f=ym=>l.filter(m=>m.fecha.startsWith(ym));
+  igual(restosRepetidos(l).map(m=>m.id), [4], "el del primer mes es plata que ya tenías: queda");
+  igual([esRestoMesPasado({tipo:"Ingreso",cat:"Restaurante"}), esRestoMesPasado({tipo:"Gasto",cat:"Resto mes pasado"}), esRestoMesPasado({tipo:"Ingreso",cat:"Saldo del mes anterior"})], [false,false,true]);
+  const r=resumenDelAnio(2026, f, null, undefined, null);
+  igual([r.ingresos, r.gastos, r.disponible, r.resto], [210000, 130000, 80000, 50000], "lo que queda al final del año es 80.000, no 130.000");
+  igual(r.meses[1].disponible, 80000, "el mes suelto no cambia");
+  const inf=informeDePeriodo("2026-01","2026-02", f, null);
+  igual([inf.disponible, inf.ingOp, inf.fuentes.map(x=>x.cat)], [80000, 200000, ["Salario"]], "en el informe no es un ingreso de trabajo");
 });
 
 test("MEP pendiente: se detectan las compras en pesos sin dólares y se destacan las de días anteriores", ()=>{

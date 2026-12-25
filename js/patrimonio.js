@@ -3,7 +3,7 @@
 // ═══════════════════════════════════════════
 // Todo lo que tenés, en un número: lo que hay en tus cuentas, tus fondos de ahorro, tus
 // inversiones y tus dólares a mano. La clave es no contar nada dos veces:
-//   · Cuentas: el saldo de hoy de las cuentas con saldo real cargado (Dashboard › Saldo por cuenta).
+//   · Lo que tenés a mano: el balance del mes (lo normal) o, si lo elegís, el saldo de hoy de tus cuentas (Dashboard › Saldo por cuenta).
 //   · Fondos de ahorro: lo que vale hoy si cargaste su valor actual; si no, lo que aportaste.
 //   · Inversiones: las que NO son parte de un fondo (las compras de un fondo ya están en el
 //     fondo). A precio de hoy si hay cantidad y precio; si no, el capital que sigue invertido.
@@ -18,7 +18,9 @@ const leerModoPatrimonio=()=>localStorage.getItem(PAT_MODO_KEY)==="cuentas" ? "c
 function balanceDelMesParaPatrimonio(ym){
   const pers=typeof balancePersDelMes==="function" ? balancePersDelMes(ym) : null;
   if(pers) return pers.total;
-  return Math.round(resumenDePeriodo(getMesMov(ym)||[], gananciaInvDelMes(ym, movs)).disponible*100)/100;
+  // El balance de siempre no resta lo que pusiste en FCI. Como acá los fondos se suman aparte, sin este ajuste esa plata se contaría dos veces.
+  const lista=getMesMov(ym)||[], fci=fciDelPeriodo(lista, resultadoInv(movs));
+  return Math.round((resumenDePeriodo(lista, gananciaInvDelMes(ym, movs)).disponible+fci.rescates-fci.suscripciones)*100)/100;
 }
 const PAT_DOLAR_KEY="fdolarpat";   // {valor, fecha}: el dólar con el que se suma todo en pesos (preferencia)
 
@@ -29,6 +31,7 @@ function dolaresAMano(lista){
   (lista||[]).forEach(m=>{
     if(!m) return;
     if(m.tipo==="Inversion"){
+      if(m.soloPosicion) return;
       const soloUSD=(m.importeUSD||0)>0 && !((m.importe||0)>0);
       if(soloUSD) usd+=isInvSalida(m) ? m.importeUSD : -m.importeUSD;
       return;
@@ -189,7 +192,7 @@ function pintarPatrimonio(){
       <button type="button" class="btn-sm${p.modo==="balance"?" pat-modo-on":""}" aria-pressed="${p.modo==="balance"}" onclick="elegirModoPatrimonio('balance')">Mi balance</button>
       <button type="button" class="btn-sm${p.modo==="cuentas"?" pat-modo-on":""}" aria-pressed="${p.modo==="cuentas"}" onclick="elegirModoPatrimonio('cuentas')">Saldo de cuentas</button></div>
     ${p.modo==="balance"
-      ? seccion("💰","Balance actual", P.cuentas, cuentasF, "Es el balance de este mes que ves en Movimientos"+(typeof balancePersDelMes==="function"&&balancePersDelMes(currentYM())?" (el de «Mi balance»)":"")+". Incluye lo que te quedó de meses anteriores si lo cargás como «Resto mes pasado».")
+      ? seccion("💰","Balance actual", P.cuentas, cuentasF, "Es el balance de este mes que ves en Movimientos"+(typeof balancePersDelMes==="function"&&balancePersDelMes(currentYM())?" (el de «Mi balance»)":", ajustado por lo que pusiste o sacaste de fondos (FCI)")+". Incluye lo que te quedó de meses anteriores si lo cargás como «Resto mes pasado».")
       : seccion("🏦","Cuentas", P.cuentas, cuentasF, sinSaldo || (P.cuentas.detalle.length ? "Saldo de hoy de cada cuenta, a partir del saldo real que cargaste." : ""))}
     ${seccion("🐷","Fondos de ahorro", P.fondos, fondosF, P.fondos.detalle.some(f=>!f.aValorActual) ? "Los que dicen «lo aportado» no tienen valor actual cargado: cargalo en Ahorros para verlos a precio de hoy." : "")}
     ${seccion("📈","Inversiones", P.inversiones, invF, "Las que no son parte de un fondo de ahorro (esas ya están en el fondo).")}

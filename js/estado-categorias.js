@@ -640,6 +640,17 @@ function resumenDePeriodo(lista, ganInv){
   return {ingresos, gastos, ahorrado, retiradoAMano, inversionNeta, balanceCaja:r2(ingresos-gastos), disponible:r2(ingresos-gastos-ahorrado+retiradoAMano+inversionNeta)};
 }
 
+// LO QUE SOBRÓ DEL MES ANTERIOR. Cargarlo como ingreso («Resto mes pasado») está bien para UN mes: es plata que tenés a mano. Pero al sumar varios meses (el año, un informe,
+// un rango de fechas) esa plata ya estaba contada en el mes en que entró, y aparecía otra vez en cada mes que la arrastraba. Al sumar meses cuenta solo la del primero.
+const esRestoMesPasado=m=>!!m && m.tipo==="Ingreso" && /^(resto|saldo|sobrante|remanente)\b.*\bmes\b.*\b(pasado|anterior)\b/.test(normalizarTexto(m.cat||""));
+// Pura. Los «Resto mes pasado» de `lista` que se contarían dos veces: todos menos los del primer mes con datos.
+function restosRepetidos(lista){
+  const ymDe=m=>String(m && m.fecha || "").slice(0,7);
+  let primero="";
+  (lista||[]).forEach(m=>{ const y=ymDe(m); if(y.length===7 && (!primero || y<primero)) primero=y; });
+  return (lista||[]).filter(m=>esRestoMesPasado(m) && ymDe(m)>primero);
+}
+
 // ═══════════════════════════════════════════
 // SALDO DE UNA CUENTA (para ajustarlo al del banco)
 // ═══════════════════════════════════════════

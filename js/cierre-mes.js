@@ -37,10 +37,11 @@ const deltaPct=(actual, base)=> base>0 ? Math.round((actual/base-1)*100) : null;
 
 // `mesFn(ym)`: movimientos del mes con los frecuentes ya expandidos (getMesMov). `ganFn(ym)`: ganancia de inversiones del mes
 // (o undefined). `crudos`: la lista de movimientos sin expandir, para detectar gastos fuera de lo normal. Función pura.
-function resumenDelMes(ym, mesFn, ganFn, crudos){
+// `balFn(ym)`: el balance de «Mi balance» para ese mes, o null si no lo usás (balancePersDelMes).
+function resumenDelMes(ym, mesFn, ganFn, crudos, balFn){
   const lista=mesFn(ym)||[];
   const ant=addMonths(ym,-1);
-  const r=resumenDePeriodo(lista, ganFn?ganFn(ym):undefined);
+  const r=resumenDePeriodo(lista, ganFn?ganFn(ym):undefined), pers=balFn ? balFn(ym) : null;
   const rAnt=resumenDePeriodo(mesFn(ant)||[], ganFn?ganFn(ant):undefined);
   const porCat=l=>{ const o={}; (l||[]).filter(esConsumo).forEach(m=>{ const v=montoARS(m); if(v>0) o[m.cat||"Sin categoría"]=(o[m.cat||"Sin categoría"]||0)+v; }); return o; };
   const cat=porCat(lista);
@@ -58,7 +59,7 @@ function resumenDelMes(ym, mesFn, ganFn, crudos){
   let inusuales=[];
   try{ if(typeof inusualesDelMes==="function") inusuales=inusualesDelMes(crudos||[], ym).slice(0,2).map(i=>({desc:i.mov.nota||i.mov.cat, monto:i.mov.importe, veces:i.veces, cat:i.cat})); }catch(e){ inusuales=[]; }
   return {ym, hayDatos:lista.length>0, cantidad:lista.length,
-    ingresos:r.ingresos, gastos:r.gastos, ahorrado:r.ahorrado, aMano:r.retiradoAMano, disponible:r.disponible,
+    ingresos:r.ingresos, gastos:r.gastos, ahorrado:r.ahorrado, aMano:r.retiradoAMano, disponible:pers?pers.total:r.disponible, miBalance:!!pers,
     retirado:r2cm(lista.filter(esRetiroAhorro).reduce((s,m)=>s+montoARS(m),0)),
     dIngresos:deltaPct(r.ingresos, rAnt.ingresos), dGastos:deltaPct(r.gastos, rAnt.gastos), anterior:{ingresos:rAnt.ingresos, gastos:rAnt.gastos},
     top, subas:subas.slice(0,2).map(({dif,...x})=>x), mayor:mayor?{desc:mayor.nota||mayor.cat||"Gasto", monto:r2cm(montoARS(mayor)), fecha:mayor.fecha}:null, inusuales};
@@ -150,7 +151,7 @@ function resumenMesHTML(r){
   if(r.mayor) notas.push(`💸 Tu gasto más grande fue <strong>${escapeHtml(r.mayor.desc)}</strong>: ${fmtTotal(r.mayor.monto)}.`);
   if(r.aMano>0) notas.push(`💸 Sacaste ${fmtTotal(r.aMano)} de tus ahorros que quedaron a mano: están sumados a lo disponible.`);
   if(r.ahorrado>0 || r.retirado>0) notas.push(`🏦 Ahorraste ${fmtTotal(r.ahorrado)}${r.retirado>0?` y usaste ${fmtTotal(r.retirado)} de tus ahorros`:""}.`);
-  return `<div class="cierre-hero"><div class="txt-xs txt-muted">Te quedó disponible</div><div class="cierre-hero-num" style="color:${col};--n:${informeFmt(r.disponible).length}">${informeFmt(r.disponible)}</div></div>
+  return `<div class="cierre-hero"><div class="txt-xs txt-muted">Te quedó disponible${r.miBalance?" · Mi balance":""}</div><div class="cierre-hero-num" style="color:${col};--n:${informeFmt(r.disponible).length}">${informeFmt(r.disponible)}</div></div>
     ${cifras3HTML([{etq:"Ingresos", valor:fmtTotal(r.ingresos), color:"var(--success)", extra:pctFlecha(r.dIngresos,true)}, {etq:"Gastos", valor:fmtTotal(r.gastos), color:"var(--danger)", extra:pctFlecha(r.dGastos,false)}, {etq:"Ahorrado", valor:fmtTotal(r.ahorrado), color:"var(--save)"}])}
     ${r.dIngresos!==null||r.dGastos!==null?`<p class="cierre-pie txt-xs txt-muted">Los porcentajes comparan con el mes anterior.</p>`:""}
     ${cats?`<div class="cierre-sec">En qué se fue la plata</div>${cats}`:""}
@@ -170,7 +171,7 @@ function renderCierreMes(){
   if(!cuerpo || !ym) return;
   const mapa=leerMesesCerrados();
   if(tit) tit.textContent=mesLbl(ym);
-  const r=resumenDelMes(ym, getMesMov, e=>gananciaInvDelMes(e, movs), movs);
+  const r=resumenDelMes(ym, getMesMov, e=>gananciaInvDelMes(e, movs), movs, balancePersDelMes);
   cierreItems=chequeoDelMes(ym, ctxDelChequeo());
   const pend=pendientesDelChequeo(cierreItems);
   const cerrado=mapa[ym];
@@ -262,7 +263,7 @@ function dibujarResumenMes(canvas, r){
   r.subas.forEach(s=>notas.push(`${s.cat} subió ${Number(s.pct).toLocaleString("es-AR")}% vs tu promedio`));
   if(r.mayor) notas.push(`Gasto más grande: ${r.mayor.desc} (${fmtTotal(r.mayor.monto)})`);
   return imgLienzo(canvas, (ctx)=>{
-    let y=imgCabecera(ctx, {titulo:"Enola · "+mesLbl(r.ym), etiqueta:"Te quedó disponible", valor:imgMonto(r.disponible), color:r.disponible>=0?IMG.save:IMG.gasto,
+    let y=imgCabecera(ctx, {titulo:"Enola · "+mesLbl(r.ym), etiqueta:"Te quedó disponible"+(r.miBalance?" · Mi balance":""), valor:imgMonto(r.disponible), color:r.disponible>=0?IMG.save:IMG.gasto,
       cols:[{etiqueta:"Ingresos", valor:fmtTotal(r.ingresos), color:IMG.ing}, {etiqueta:"Gastos", valor:fmtTotal(r.gastos), color:IMG.gasto}, {etiqueta:"Ahorrado", valor:fmtTotal(r.ahorrado), color:IMG.save}]});
     if(cats.length){ y=imgSeccion(ctx, y, "En qué se fue la plata"); y=imgCats(ctx, y+32, cats); }
     if(notas.length){ y=imgSeccion(ctx, y, "Para mirar"); y=imgNotas(ctx, y+32, notas.map(texto=>({icono:"•", texto}))); }
@@ -271,7 +272,7 @@ function dibujarResumenMes(canvas, r){
 }
 async function compartirResumenMes(){
   const ym=cierreYM; if(!ym) return;
-  const r=resumenDelMes(ym, getMesMov, e=>gananciaInvDelMes(e, movs), movs);
+  const r=resumenDelMes(ym, getMesMov, e=>gananciaInvDelMes(e, movs), movs, balancePersDelMes);
   if(!r.hayDatos){ showToast("No hay movimientos para compartir"); return; }
   await imgFuentesListas();
   const canvas=dibujarResumenMes(document.createElement("canvas"), r);
