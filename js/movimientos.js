@@ -518,7 +518,7 @@ function resumenDeCuenta(lista){
     if(m._isTc) return;
     n++;
     if(m.tipo==="Ingreso") entro+=montoARS(m);
-    else if(m.tipo==="Inversion"){ if(isInvSalida(m)) entro+=(m.importe||0); else salio+=(m.importe||0); }
+    else if(m.tipo==="Inversion"){ if(m.soloPosicion) return; if(isInvSalida(m)) entro+=(m.importe||0); else salio+=(m.importe||0); }
     else if(esGasto(m) && !esRetiroAhorro(m) && !esTraspaso(m)) salio+=montoARS(m);
   });
   const r2=x=>Math.round(x*100)/100;
@@ -1531,7 +1531,10 @@ function renderMovs(){
     // GASTOS  : consumo (esConsumo) + la pérdida (si la hubo).
     // La cuenta vive en resumenDePeriodo() (estado-categorias.js): el Dashboard y el reporte PDF
     // usan la misma, así que el balance no puede dar distinto según dónde lo mires.
-    const rp=resumenDePeriodo(mesMovs, ganInv);
+    // En un rango de varios meses, lo arrastrado como «Resto mes pasado» cuenta una sola vez (ver restosRepetidos).
+    const repetidos=filtroFecha ? restosRepetidos(mesMovs) : [];
+    const listaBal=repetidos.length ? mesMovs.filter(m=>!repetidos.includes(m)) : mesMovs;
+    const rp=resumenDePeriodo(listaBal, ganInv);
     const gananciaUSD=ganInv.usd||0;
     const ingTotal=rp.ingresos;
     const gasTotal=rp.gastos;
@@ -1576,13 +1579,14 @@ function renderMovs(){
     // ahorrado no se pierde de vista (sigue su mosaico "Ahorrado"), pero esa plata ya no está a
     // mano. Las inversiones no se descuentan acá: solo cuenta su resultado, como en el balance.
     // Si armaste tu propio balance (js/balance-personalizado.js), ese es el número grande; si no, el de siempre. `bp` se calcula igual para tener la hoja lista.
-    const bp=typeof balancePersParaVista==="function" ? balancePersParaVista(mesMovs, ganInv, mesTcs) : {activo:false};
+    const bp=typeof balancePersParaVista==="function" ? balancePersParaVista(listaBal, ganInv, mesTcs) : {activo:false};
     const disponible=bp.activo ? bp.total : rp.disponible;
     const balLabel=bp.activo ? "Mi balance" : (filtroFecha?"Balance del período":"Balance del mes");
     let html=`<div class="mov-summary-num">
       <span class="mov-summary-label">${balLabel}</span>
       <span class="mov-summary-val" id="chip-mov-bal" style="--n:${fmtTotal(disponible).length};color:${disponible>=0?"var(--success)":"var(--danger)"}">${fmtTotal(0)}</span>
       ${bp.activo?`<span class="mov-summary-sub">Con ${bp.tildados} de ${bp.cantidad} conceptos tildados</span>`:""}
+      ${repetidos.length?`<span class="mov-summary-sub">${TEXTO_RESTO(repetidos.reduce((s,m)=>s+montoARS(m),0))}</span>`:""}
       ${!bp.activo && guardado>0?`<span class="mov-summary-sub">Disponible, ya descontado lo ahorrado (${fmtTotal(guardado)})</span>`:""}
       ${!bp.activo && rp.retiradoAMano>0?`<span class="mov-summary-sub">Incluye ${fmtTotal(rp.retiradoAMano)} que sacaste de tus ahorros</span>`:""}
       ${!bp.activo && Math.abs(rp.inversionNeta)>=1?`<span class="mov-summary-sub">${rp.inversionNeta<0?"Descontado":"Sumado"} ${fmtTotal(Math.abs(rp.inversionNeta))} por cedears, acciones y dólares MEP (${rp.inversionNeta<0?"compras menos lo que vendiste":"ventas menos lo que compraste"})</span>`:""}

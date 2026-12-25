@@ -367,10 +367,7 @@ function renderDashResumen(){
     if(off && teniaFoco && otro && !otro.disabled) otro.focus();
   });
 
-  const {monthly:monthlyStd}=getDashData(year);
-  // Si usás «Mi balance» (balance a tu medida), el Resumen cuenta con ese número —el mismo de Movimientos— y no con el balance de siempre.
-  const persDe=m=>(typeof balancePersDelMes==="function") ? balancePersDelMes(m) : null;
-  const monthly=persDe(ym) ? monthlyStd.map(d=>{ const p=persDe(d.mes); return p ? {...d, balance:p.total} : d; }) : monthlyStd;
+  const {monthly}=getDashData(year);   // `balance` ya es el que ves en Movimientos («Mi balance» si lo usás)
   const mesData=monthly.find(d=>d.mes===ym);
   const headlineEl=document.getElementById("dash-headline");
   const subEl=document.getElementById("dash-headline-sub");
@@ -390,7 +387,7 @@ function renderDashResumen(){
   if(headlineEl) headlineEl.textContent = bal>=0
     ? `${Mes} ${esActual?"viene":"cerró"} en positivo: te quedaron ${fmtAbbr(bal)}.`
     : `${Mes} ${esActual?"viene":"cerró"} en negativo: gastaste ${fmtAbbr(-bal)} más de lo que entró.`;
-  if(subEl) subEl.textContent=`Entraron ${fmtAbbr(mesData.ingreso)} · salieron ${fmtAbbr(mesData.gasto)}${mesData.ahorrado>0?` · ahorraste ${fmtAbbr(mesData.ahorrado)}`:""}${mesData.retiradoAMano>0?` · sacaste ${fmtAbbr(mesData.retiradoAMano)} de tus ahorros`:""}${persDe(ym)?" · el balance es el de «Mi balance»":""}`;
+  if(subEl) subEl.textContent=`Entraron ${fmtAbbr(mesData.ingreso)} · salieron ${fmtAbbr(mesData.gasto)}${mesData.ahorrado>0?` · ahorraste ${fmtAbbr(mesData.ahorrado)}`:""}${mesData.retiradoAMano>0?` · sacaste ${fmtAbbr(mesData.retiradoAMano)} de tus ahorros`:""}${usaMiBalance()?" · el balance es el de «Mi balance»":""}`;
 
   dashInsightsActuales=construirInsights(ym, mesData, monthly);
   dashInsightAbierto=null;
@@ -494,7 +491,8 @@ function getDashData(year){
     // La cuenta es la de resumenDePeriodo() (estado-categorias.js): exactamente la del "Balance del
     // mes" de Movimientos. Los dólares no entran (su importe en pesos es 0); las inversiones solo
     // aportan su resultado.
-    liveByMes[ym] = {mes:ym, ...resumenDePeriodo(movsDelMes, gananciaInvDelMes(ym))};
+    const rp=resumenDePeriodo(movsDelMes, gananciaInvDelMes(ym));
+    liveByMes[ym] = {mes:ym, ...rp, disponible:balanceVisibleDelMes(ym, rp.disponible), resto:movsDelMes.filter(esRestoMesPasado).reduce((s,m)=>s+montoARS(m),0)};
   });
 
   // Merge with hist: live takes priority si hay datos del año
@@ -508,7 +506,8 @@ function getDashData(year){
       gasto:d.gastos,
       ahorrado:d.ahorrado,
       retiradoAMano:d.retiradoAMano,
-      balance:d.disponible
+      balance:d.disponible,
+      resto:d.resto   // lo arrastrado del mes anterior: no es un ingreso nuevo (ver restosRepetidos)
     })).sort((a,b)=>a.mes.localeCompare(b.mes));
   } else {
     // Fall back a hardcoded (vacío en versión actual)
@@ -723,7 +722,7 @@ function resumenUSDdelAnio(lista, anio){
   const gasComun=gasTotal-aho-ret;
 
   // ── Inversiones en USD ──
-  const invUSD=delAnio.filter(m=>m.tipo==="Inversion" && (m.importeUSD||0)>0);
+  const invUSD=delAnio.filter(m=>m.tipo==="Inversion" && (m.importeUSD||0)>0 && !m.soloPosicion);   // «Solo cierra la posición» no mueve dólares
   const invEntrada=invUSD.filter(m=>isInvSalida(m)).reduce((s,m)=>s+m.importeUSD,0);
   const invSalida=invUSD.filter(m=>!isInvSalida(m)).reduce((s,m)=>s+m.importeUSD,0);
 
@@ -1513,7 +1512,7 @@ function promedioMensualHTML(yearData){
   const conDatos=(yearData||[]).filter(d=>d.ingreso>0 || d.gasto>0);
   if(!conDatos.length) return "";
   const n=conDatos.length;
-  const promIng=conDatos.reduce((s,d)=>s+d.ingreso,0)/n;
+  const promIng=conDatos.reduce((s,d)=>s+d.ingreso-(d.resto||0),0)/n;   // sin lo arrastrado de un mes al otro
   const promGas=conDatos.reduce((s,d)=>s+d.gasto,0)/n;
   return `Promedio mensual (${n} ${n===1?"mes":"meses"}): <span style="color:var(--success);font-weight:600">${fmtTotal(promIng)}</span> ingresos · <span style="color:var(--danger);font-weight:600">${fmtTotal(promGas)}</span> gastos`;
 }
@@ -1527,7 +1526,7 @@ function detalleMesHTML(d){
       <div><span class="det-etq">Ingresos</span><strong style="color:var(--success)">${fmtS(d.ingreso)}</strong></div>
       <div><span class="det-etq">Gastos</span><strong style="color:var(--danger)">${fmtS(d.gasto)}</strong></div>
       ${d.ahorrado>0?`<div><span class="det-etq">Ahorrado</span><strong style="color:var(--save)">${fmtS(d.ahorrado)}</strong></div>`:""}
-      <div><span class="det-etq">Balance</span><strong style="color:${balColor}">${fmtS(d.balance)}</strong></div>
+      <div><span class="det-etq">${usaMiBalance()?"Mi balance":"Balance"}</span><strong style="color:${balColor}">${fmtS(d.balance)}</strong></div>
     </div></div>`;
 }
 
@@ -1553,7 +1552,7 @@ function renderChartMensualBI(yearData){
         {label:"Ingresos", data:yearData.map(d=>d.ingreso), backgroundColor:themeColor('--success'), borderRadius:4, maxBarThickness:22, order:2},
         {label:"Gastos", data:yearData.map(d=>d.gasto), backgroundColor:themeColor('--danger'), borderRadius:4, maxBarThickness:22, order:2},
         // order menor = se dibuja encima de las barras.
-        {label:"Balance", data:yearData.map(d=>d.balance), type:"line", order:1,
+        {label:usaMiBalance()?"Mi balance":"Balance", data:yearData.map(d=>d.balance), type:"line", order:1,
          borderColor:accent, backgroundColor:accent, borderWidth:2, tension:0.35,
          pointRadius:3, pointHoverRadius:5,
          // Anillo del color de la tarjeta para que el punto se despegue de la barra que tenga detrás.

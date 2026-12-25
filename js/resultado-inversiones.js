@@ -85,6 +85,8 @@ function calcularResultadoInv(lista, splits){
   const cajaMes={};   // cajaMes[ym]     = {ars, usd}: lo que el balance suma o resta por la plata que ENTRA y SALE de las inversiones (ver "BALANCE DE CAJA" más abajo)
   const eventos=[];
   const caja=(obj,k)=>(obj[k] || (obj[k]={ars:0, usd:0}));
+  // Cuánta ganancia (+) o pérdida (−) se reconoció en cada operación: «Mi balance» la descuenta de los rescates de fondos para no contarla dos veces.
+  const gananciaOp={};
   // Una compra con su depósito al fondo (ligado o parecido) YA resta por ese depósito ("Ahorrado"): contarla otra vez sería restarla dos veces.
   const conDeposito=new Set();
   try{ emparejarFondoInversion(lista).pares.forEach(p=>{ if(!p.f.venta) conDeposito.add(p.inv.id); }); }catch(e){ /* sin emparejar, cada compra resta */ }
@@ -100,7 +102,7 @@ function calcularResultadoInv(lista, splits){
   const grupos={};
   inv.forEach(m=>{
     const ym=String(m.fecha||"").slice(0,7);
-    if(ym.length!==7 || esPagoDeInversion(m) || !esOpDeFondo(m)) return;
+    if(ym.length!==7 || esPagoDeInversion(m) || !esOpDeFondo(m) || m.soloPosicion) return;
     ["ars","usd"].forEach(k=>{
       const monto=montoInv(m, k==="usd"?"USD":"ARS");
       if(!monto) return;
@@ -126,7 +128,7 @@ function calcularResultadoInv(lista, splits){
     ["ars","usd"].forEach(k=>{
       const monto=montoInv(m, k==="usd"?"USD":"ARS");
       if(!monto) return;
-      const rollover=(esPagoDeInversion(m) || !esOpDeFondo(m)) ? null : reinvertido(ticker, ym, k);
+      const rollover=(esPagoDeInversion(m) || !esOpDeFondo(m) || m.soloPosicion) ? null : reinvertido(ticker, ym, k);
       if(rollover){
         reinvertidas.add(m.id);
         // La suscripción y el rescate de este mes se cancelan entre sí (la plata solo dio la vuelta); queda la diferencia como ganancia.
@@ -134,15 +136,15 @@ function calcularResultadoInv(lista, splits){
         if(!yaContado.has(clave)){
           yaContado.add(clave);
           const dif=rollover.res-rollover.sus;
-          gan[k]+=dif;
+          gan[k]+=dif; caja(gananciaOp, m.id)[k]+=dif;
           eventos.push({fecha:m.fecha, ticker, moneda:k==="usd"?"USD":"ARS", ganancia:dif});
         }
         return;
       }
       if(salida && esPagoDeInversion(m)){
         // Un cupón / dividendo no toca el capital: es ganancia entera (y no cambia cuánto sigue invertido).
-        if(conRetiro.has(m.id)) return;
-        gan[k]+=monto;
+        if(conRetiro.has(m.id) || m.soloPosicion) return;
+        gan[k]+=monto; caja(gananciaOp, m.id)[k]+=monto;
         eventos.push({fecha:m.fecha, ticker, moneda:k==="usd"?"USD":"ARS", ganancia:monto});
       } else if(salida){
         // Primero vuelve tu capital; lo que sobra es ganancia. Si nunca se cargó la compra,
@@ -160,7 +162,8 @@ function calcularResultadoInv(lista, splits){
           const retirado=(retiradoPorVenta[m.id]||{})[k]||0;
           ganado=Math.max(0, Math.min(monto-retirado, monto-devuelve));
         }
-        gan[k]+=ganado;
+        if(m.soloPosicion) ganado=0;   // «Solo cierra la posición»: no entró plata, así que tampoco hay ganancia que sumar al balance
+        gan[k]+=ganado; caja(gananciaOp, m.id)[k]+=ganado;
         if(ganado>0) eventos.push({fecha:m.fecha, ticker, moneda:k==="usd"?"USD":"ARS", ganancia:ganado});
       } else {
         cap[k]+=monto;
@@ -194,7 +197,7 @@ function calcularResultadoInv(lista, splits){
         const KU=k==="usd"?"USD":"ARS";
         const hayCompra=ops.some(m=>!isInvSalida(m) && montoInv(m,KU)>0), hayVenta=ops.some(m=>isInvSalida(m) && !esPagoDeInversion(m) && montoInv(m,KU)>0);
         if(!hayCompra || !hayVenta) return;
-        caja(ganancia, ym)[k]-=sobra;
+        caja(ganancia, ym)[k]-=sobra; caja(gananciaOp, ultima.id)[k]-=sobra;
         caja(flujo, ym)[k]-=sobra;
         if(ops.some(esTituloDeMercado)) caja(cajaMes, ym)[k]+=sobra;   // la pérdida ya salió de caja con la compra y la venta: se saca de acá para no restarla dos veces
         capital[t][k]-=sobra;
@@ -214,6 +217,8 @@ function calcularResultadoInv(lista, splits){
     flujoPorMes: redondear(flujo),
     cajaPorMes: redondear(cajaMes),
     capitalDevueltoPorOp: devuelto,
+    gananciaPorOp: gananciaOp,
+    yaEnFondo: new Set([...conRetiro, ...conDeposito]),   // operaciones cuya plata ya cuenta por el depósito o el retiro del fondo de ahorro
     reinvertidas,
     eventos
   };
@@ -227,7 +232,7 @@ let _resultadoInvFirma="";
 function firmaDeLista(lista){
   const inv=(lista||[]).filter(m=>m && m.tipo==="Inversion");
   let suma=0;
-  inv.forEach(m=>{ suma += (m.id||0) + (m.importe||0) + (m.importeUSD||0); });
+  inv.forEach(m=>{ suma += (m.id||0) + (m.importe||0) + (m.importeUSD||0) + (m.soloPosicion?0.5:0); });
   const ligadas=(lista||[]).filter(m=>m && m.origenInvId);   // un retiro ligado cambia el resultado de su venta (y su monto, si es solo por el capital)
   let sumaRet=0; ligadas.forEach(m=>{ sumaRet += (m.importe||0) + (m.importeOrig||0); });
   // Los depósitos y retiros del fondo también cuentan: una compra con un depósito parecido no vuelve a restar (ver emparejarFondoInversion).

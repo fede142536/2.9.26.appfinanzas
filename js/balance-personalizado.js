@@ -29,16 +29,19 @@ function balancePersTildado(clave, sel){
 }
 
 // Fondos comunes de inversión (FCI): el balance de siempre no los cuenta porque son plata que gira dentro del broker (ver esTituloDeMercado). Acá se suman por separado, en pesos:
-// los RESCATES de capital son un ingreso y las SUSCRIPCIONES un gasto. El rendimiento no entra: ya figura en «Ganancia de inversiones» y se contaría dos veces. Pura.
+// lo que SALE del fondo es un ingreso y las SUSCRIPCIONES un gasto. De lo que sale se descuenta la parte que el motor de inversiones ya reconoció como ganancia: esa figura en
+// «Ganancia de inversiones» y se contaría dos veces. Un «Rendimiento» se trata igual que un rescate (el motor lo toma como capital que vuelve): antes quedaba afuera de los dos lados.
+// Tampoco entra lo que ya cuenta por el fondo de ahorro (un depósito o un retiro ligado a la operación). `res` = resultadoInv(movs). Pura.
 const esOperacionFci=m=>!!m && m.tipo==="Inversion" && m.mep!==true && !(typeof esTituloDeMercado==="function" && esTituloDeMercado(m))
   && /\bfci\b|fondo/.test(normalizarTexto((m.cat||"")+" "+(m.subcat||"")));
-function fciDelPeriodo(lista){
+function fciDelPeriodo(lista, res){
   const r2=x=>Math.round(x*100)/100;
+  const porOp=(res&&res.gananciaPorOp)||{}, enFondo=(res&&res.yaEnFondo)||new Set();
   let rescates=0, suscripciones=0;
-  (lista||[]).filter(m=>esOperacionFci(m) && m.moneda!=="USD" && !m.soloPosicion).forEach(m=>{
-    const monto=m.importe||0, txt=normalizarTexto((m.cat||"")+" "+(m.subcat||""));
-    if(/rendimiento|cup[oó]n|dividendo/.test(txt)) return;
+  (lista||[]).filter(m=>esOperacionFci(m) && m.moneda!=="USD" && !esPagoDeInversion(m) && !enFondo.has(m.id)).forEach(m=>{
+    const monto=m.soloPosicion ? 0 : (m.importe||0);
     if(isInvSalida(m)) rescates+=monto; else suscripciones+=monto;
+    rescates-=(porOp[m.id]||{}).ars||0;
   });
   return {rescates:r2(rescates), suscripciones:r2(suscripciones)};
 }
@@ -46,7 +49,7 @@ function fciDelPeriodo(lista){
 // Pura. Los renglones del período: {ingresos:[{clave,etq,monto,nota?}], gastos:[...]}, cada lista de mayor a menor monto (las categorías sin movimientos de este período
 // van al final, en cero, para que la lista no cambie de un mes a otro). `ganInv` es la ganancia del período (gananciaInvDelMes / gananciaInvEntre), `tcsPeriodo` los
 // consumos de tarjeta, y `catsIng` / `catsGas` las categorías que existen en tu historia.
-function balancePersItems(lista, ganInv, tcsPeriodo, catsIng, catsGas){
+function balancePersItems(lista, ganInv, tcsPeriodo, catsIng, catsGas, resInv){
   const r2=x=>Math.round(x*100)/100;
   const ing={}, gas={};
   (catsIng||[]).forEach(c=>{ ing[c]=0; }); (catsGas||[]).forEach(c=>{ gas[c]=0; });
@@ -71,8 +74,8 @@ function balancePersItems(lista, ganInv, tcsPeriodo, catsIng, catsGas){
   if(aMano>0) extraIng.push({clave:"x:aMano", etq:"Sacado de tus ahorros a mano", monto:aMano, nota:"Ventas de inversiones que dejaste en tu bolsillo"});
   if(gan>0) extraIng.push({clave:"x:ganancia", etq:"Ganancia de inversiones", monto:gan});
   if(caja>0) extraIng.push({clave:"x:titulos", etq:"Venta de cedears, acciones y dólares MEP", monto:caja, nota:"Lo que vendiste menos lo que compraste"});
-  const fci=fciDelPeriodo(L);
-  if(fci.rescates>0) extraIng.push({clave:"x:fciRescate", etq:"Rescates de capital de fondos (FCI)", monto:fci.rescates, nota:"El rendimiento no está acá: ya figura en la ganancia de inversiones"});
+  const fci=fciDelPeriodo(L, resInv);
+  if(fci.rescates>0) extraIng.push({clave:"x:fciRescate", etq:"Rescates de capital de fondos (FCI)", monto:fci.rescates, nota:"Lo que ganaste no está acá: ya figura en la ganancia de inversiones"});
   if(fci.suscripciones>0) extraGas.push({clave:"x:fciSuscripcion", etq:"Suscripciones a fondos (FCI)", monto:fci.suscripciones, nota:"Plata que mandaste a tus fondos"});
   if(ahorrado>0) extraGas.push({clave:"x:ahorrado", etq:"Mandado a ahorros", monto:ahorrado, nota:"Sigue siendo tuyo, pero ya no está a mano"});
   if(gan<0) extraGas.push({clave:"x:perdida", etq:"Pérdida de inversiones", monto:r2(-gan)});
@@ -105,22 +108,28 @@ function balancePersCategorias(lista){
 let balancePersFoto=null;
 function balancePersParaVista(lista, ganInv, tcsPeriodo){
   const cats=balancePersCategorias(typeof movs!=="undefined" ? movs : lista);
-  const items=balancePersItems(lista, ganInv, tcsPeriodo, cats.ing, cats.gas);
+  const items=balancePersItems(lista, ganInv, tcsPeriodo, cats.ing, cats.gas, resultadoInv(movs));
   balancePersFoto={items};
   const sel=leerBalancePers(), r=balancePersCalcular(items, sel);
   return {activo:sel.on, ...r};
 }
 
-// El balance a tu medida de un mes puntual (lo usa «Conciliar con mi plata real» para comparar contra el mismo número que ves en Movimientos). null si no lo estás usando.
+// El balance a tu medida de un mes puntual, el mismo número que ves en Movimientos. null si no lo estás usando.
 function balancePersDelMes(ym){
   const sel=leerBalancePers();
   if(!sel.on) return null;
   const lista=getMesMov(ym)||[];
   const cats=balancePersCategorias(movs);
   const tcsMes=typeof getTcMovsEnMes==="function" ? getTcMovsEnMes(ym) : [];
-  const r=balancePersCalcular(balancePersItems(lista, gananciaInvDelMes(ym, movs), tcsMes, cats.ing, cats.gas), sel);
+  const r=balancePersCalcular(balancePersItems(lista, gananciaInvDelMes(ym, movs), tcsMes, cats.ing, cats.gas, resultadoInv(movs)), sel);
   return {total:r.total, tildados:r.tildados, cantidad:r.cantidad};
 }
+// ── Un solo balance en toda la app ──
+// Si usás «Mi balance», ESE es el número del mes en todos lados: Movimientos, Dashboard, cierre, año, informe, PDF, «¿Llego a fin de mes?» y patrimonio.
+const usaMiBalance=()=>leerBalancePers().on;
+const balanceVisibleDelMes=(ym, deSiempre)=>{ const p=balancePersDelMes(ym); return p ? p.total : deSiempre; };
+// Lo que un «Resto mes pasado» suma al balance: nada si lo destildaste en «Mi balance».
+const restoEnBalance=m=>{ const sel=leerBalancePers(); return !sel.on || balancePersTildado("i:"+(m.cat||"Sin categoría"), sel) ? montoARS(m) : 0; };
 
 // ── La hoja ──
 function abrirBalancePers(){

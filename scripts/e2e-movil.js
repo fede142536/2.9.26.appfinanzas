@@ -3,6 +3,7 @@
 // tocar un campo, escribir, tocar «Guardar», borrar, deshacer. Son las que habrían atrapado el doble toque en «Guardar» y el borrado que se llevaba el historial.
 //
 //     node scripts/e2e-movil.js            (necesita Playwright, igual que correr-tests.js)
+//     node scripts/e2e-movil.js 1/3        (solo la primera de tres partes: lanzando las tres a la vez termina antes)
 //
 // Sale con código 1 si algún escenario falla. Corre sin red: bloquea los CDN y las APIs externas, y arma sus propios datos (no toca los tuyos: cada escenario arranca
 // de un navegador limpio). Variables opcionales:  CHROMIUM_PATH · TIMEOUT_MS (por escenario, 30000)
@@ -54,7 +55,8 @@ const escenario = (nombre, fn) => ESCENARIOS.push({ nombre, fn });
 // Toca un botón con un TOQUE REAL en el centro de donde está. Si el botón se mueve entre apretar y soltar (la barra de abajo que vuelve, un teclado que se cierra), el toque
 // cae en otro lado y no pasa nada: es justo lo que queremos detectar.
 async function tocar(p, selector) {
-  if (selector.startsWith("#dialogo-btn")) await p.waitForTimeout(520);   // los diálogos ignoran toques los primeros 450 ms (escudo contra el doble toque); una persona tarda más que eso en leer
+  // Los diálogos ignoran los toques en su primer instante (escudo contra el doble toque): se espera a que esté abierto y atienda, no un tiempo fijo.
+  if (selector.startsWith("#dialogo-btn")) await p.waitForFunction(() => document.getElementById("modal-dialogo").classList.contains("open") && !_dialogoEnGracia());
   await p.evaluate(sel => { const el = document.querySelector(sel); if (el && !el.closest(".save-bar")) el.scrollIntoView({ block: "center" }); }, selector);
   await p.waitForTimeout(150);
   const [x, y] = await p.evaluate(sel => { const r = document.querySelector(sel).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }, selector);
@@ -126,6 +128,7 @@ escenario("Editar un gasto: cambiar el importe y guardar", async ({ p, sembrar }
   await p.touchscreen.tap(x, y);
   await p.waitForTimeout(900);
   igual(await cuenta(p) - antes, 1, "tras el doble toque tiene que haber exactamente un movimiento nuevo");
+  cierto(!/importe válido/i.test(await p.evaluate(() => document.getElementById("toast").innerText)), "el segundo toque no tapa el «guardado» con un error");
 }));
 
 // 3c. Lo mismo en los otros tipos de carga.
@@ -143,7 +146,7 @@ escenario("Editar un gasto: cambiar el importe y guardar", async ({ p, sembrar }
   await p.waitForTimeout(80);
   await p.touchscreen.tap(x, y);
   await p.waitForTimeout(900);
-  igual(await cuenta(p) - antes, tipo === "Inversion" ? 1 : 1, "tras el doble toque tiene que haber exactamente un movimiento nuevo");
+  igual(await cuenta(p) - antes, 1, "tras el doble toque tiene que haber exactamente un movimiento nuevo");
 }));
 
 // 3d. Un importe muy alto pide confirmación («¿sobra un cero?»): el segundo toque del doble toque no tiene que cancelar el guardado en silencio.
@@ -162,6 +165,10 @@ escenario("Doble toque en Guardar con importe muy alto: el aviso aparece y confi
   await p.waitForTimeout(700);
   const abierto = await p.evaluate(() => document.getElementById("modal-dialogo").classList.contains("open"));
   cierto(abierto, "el aviso de importe alto tiene que seguir esperando tu respuesta (el segundo toque no lo cancela)");
+  await tocar(p, "#dialogo-btn-cancelar");
+  await p.waitForTimeout(400);
+  cierto(/No se guardó/.test(await p.evaluate(() => document.getElementById("toast").innerText)), "cancelar avisa que no se guardó");
+  await tocar(p, "#btn-guardar");
   await tocar(p, "#dialogo-btn-ok");
   await p.waitForTimeout(700);
   igual(await cuenta(p) - antes, 1, "al confirmar se guarda una vez");
@@ -366,6 +373,30 @@ escenario("Resumen y patrimonio usan Mi balance; dólares a mano no da negativo"
   igual(r.pat.totalARS, 100000, "sin fondos ni inversiones, el patrimonio es el balance");
 });
 
+// 5i. Un solo balance: con «Mi balance» activo, todas las pantallas dicen el mismo número.
+escenario("Mi balance da lo mismo en Movimientos, Dashboard, cierre, año, informe, fin de mes y patrimonio", async ({ p, sembrar }) => {
+  const ym = new Date().toISOString().slice(0, 7);
+  const base = { subcat: "", moneda: "ARS", importeOrig: null, cuenta: "", tags: [], esAhorro: false, usaAhorro: false, traspaso: false, recuperable: 0, nota: "" };
+  const fci = { ...base, tipo: "Inversion", cat: "FCI", ticker: "FONDOX", importeUSD: 0 };
+  await sembrar({ movs: [
+    { ...base, id: 1, tipo: "Ingreso", cat: "Sueldo", importe: 500000, fecha: ym + "-01" },
+    { ...base, id: 2, tipo: "Gasto", cat: "Comida", importe: 30000, fecha: ym + "-01" },
+    { ...fci, id: 3, subcat: "FCI Suscripción", importe: 400000, fecha: ym + "-01" },
+    { ...fci, id: 4, subcat: "FCI Rescate capital", importe: 5000, fecha: ym + "-01" }
+  ] });
+  const r = await p.evaluate(ym => {
+    localStorage.setItem("fbalpers", JSON.stringify({ on: true, v: {} }));
+    renderMovs();
+    const inf = informeDePeriodo(ym, ym, getMesMov, e => gananciaInvDelMes(e, movs), balancePersDelMes);
+    showPage("dash"); renderDashResumen();
+    abrirCierreMes(ym);
+    const num = s => Number(String(s).replace(/[^0-9]/g, ""));
+    return [balancePersDelMes(ym).total, getDashData(Number(ym.slice(0, 4))).monthly.find(d => d.mes === ym).balance, resumenDeAnio(Number(ym.slice(0, 4))).disponible,
+      inf.disponible, finDeMesActual().disponibleHoy, patrimonioActual().partes.cuentas.ars, num(document.querySelector("#modal-cierre .cierre-hero-num").innerText)];
+  }, ym);
+  igual(r, r.map(() => 75000), "500.000 − 30.000 − 400.000 + 5.000 en todas las pantallas");
+});
+
 // 6. El balance a tu medida abre, destilda un gasto y recalcula.
 escenario("Balance a tu medida: destildar un gasto cambia el número", async ({ p, sembrar }) => {
   const ym = await hoyYM(p);
@@ -392,7 +423,9 @@ escenario("Balance a tu medida: destildar un gasto cambia el número", async ({ 
   const executablePath = process.env.CHROMIUM_PATH || (fs.existsSync(local) ? local : undefined);
   const navegador = await chromium.launch({ executablePath });
   let fallos = 0;
-  for (const { nombre, fn } of ESCENARIOS) {
+  const [parte, partes] = /^\d+\/\d+$/.test(process.argv[2] || "") ? process.argv[2].split("/").map(Number) : [1, 1];
+  const elegidos = ESCENARIOS.filter((_, i) => i % partes === parte - 1);
+  for (const { nombre, fn } of elegidos) {
     const ctx = await navegador.newContext({ ...devices["Pixel 7"] });
     const p = await ctx.newPage();
     p.setDefaultTimeout(TIMEOUT_MS);
@@ -419,6 +452,6 @@ escenario("Balance a tu medida: destildar un gasto cambia el número", async ({ 
   }
   await navegador.close();
   servidor.close();
-  console.log(fallos ? `\n${fallos} de ${ESCENARIOS.length} escenarios fallaron` : `\n✓ ${ESCENARIOS.length} escenarios pasaron`);
+  console.log(fallos ? `\n${fallos} de ${elegidos.length} escenarios fallaron` : `\n✓ ${elegidos.length} escenarios pasaron`);
   process.exit(fallos ? 1 : 0);
 })();

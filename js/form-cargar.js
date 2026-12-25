@@ -701,15 +701,24 @@ function importeParaceAbsurdo(importe, tipoMov, moneda){
 // ni un PDF, alcanza con un doble toque. `guardando` es la guarda de fondo (funciona aunque
 // algo dispare guardar() sin pasar por el botón); deshabilitar #btn-guardar es además la
 // señal visual de que ya se está procesando.
-let guardando=false;
+let guardando=false, guardadoTs=0;
+// El segundo toque de un doble toque llega con el formulario ya vacío: decía «Ingresá un importe válido» justo encima de «guardado ✓» y parecía que no se había guardado.
+const GUARDAR_GRACIA_MS=900;
+function formularioVacio(){
+  const id={Tarjeta:"tc-total", Inversion:"inv-importe", Gasto:"inp-importe", Ingreso:"inp-importe"}[tipo], el=id && document.getElementById(id);
+  return !!el && !String(el.value||"").trim();
+}
 async function guardar(){
   if(guardando) return;
+  if(Date.now()-guardadoTs<GUARDAR_GRACIA_MS && formularioVacio()) return;
   guardando=true;
+  const antes=movs.length+tcs.length;
   const btn=document.getElementById("btn-guardar");
   if(btn) btn.disabled=true;
   try{
     await guardarSinFreno();
   } finally {
+    if(movs.length+tcs.length>antes) guardadoTs=Date.now();
     guardando=false;
     if(btn) btn.disabled=false;
   }
@@ -797,7 +806,7 @@ async function guardarSinFreno(){
   if(importe<=0){showToast("Ingresá un importe válido");return;}
   const moneda=document.getElementById("inp-moneda").value;
   if(importeParaceAbsurdo(importe, tipo, moneda)){
-    if(!await mostrarConfirm(`El monto ${fmtS(importe)} es mucho más alto que tus ${tipo==="Gasto"?"gastos":"ingresos"} habituales.\n\n¿Es correcto? (revisá que no sobre algún cero)`, {textoOk:"Sí, es correcto"})) return;
+    if(!await mostrarConfirm(`El monto ${fmtS(importe)} es mucho más alto que tus ${tipo==="Gasto"?"gastos":"ingresos"} habituales.\n\n¿Es correcto? (revisá que no sobre algún cero)`, {textoOk:"Sí, es correcto"})){ showToast("No se guardó: revisá el importe y tocá Guardar"); return; }
   }
   // En ARS: importe va a `importe` y `importeOrig` queda null
   // En USD: importe queda como `importeOrig` (nativo USD); `importe` se setea a 0

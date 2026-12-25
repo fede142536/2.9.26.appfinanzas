@@ -10,17 +10,20 @@ const MESES_INICIAL=["E","F","M","A","M","J","J","A","S","O","N","D"];
 
 // Pura. El resumen de `anio`. mesFn(ym) = movimientos del mes (frecuentes expandidos), ganFn(ym) = ganancia de inversiones del mes,
 // hastaYM = el último mes que cuenta (para no proyectar fijos a meses que no llegaron), anterior = el resumen del año previo (para comparar).
-function resumenDelAnio(anio, mesFn, ganFn, hastaYM, anterior){
+// balFn(ym) = el balance de «Mi balance» de ese mes, o null si no lo usás. Lo arrastrado como «Resto mes pasado» se cuenta una sola vez (ver restosRepetidos).
+function resumenDelAnio(anio, mesFn, ganFn, hastaYM, anterior, balFn){
   const meses=[];
   for(let m=1;m<=12;m++){
     const ym=`${anio}-${String(m).padStart(2,"0")}`;
     if(hastaYM && ym>hastaYM){ meses.push({ym, hayDatos:false, ingresos:0, gastos:0, ahorrado:0, aMano:0, disponible:0, depositos:0, retiros:0, ganancia:0, lista:[]}); continue; }
     const lista=mesFn(ym)||[], g=ganFn ? ganFn(ym) : undefined;
-    const r=resumenDePeriodo(lista, g), t=totalesDePlata(lista, g);
-    meses.push({ym, hayDatos:lista.length>0, ingresos:r.ingresos, gastos:r.gastos, ahorrado:r.ahorrado, aMano:r.retiradoAMano, disponible:r.disponible, depositos:t.depositos, retiros:t.retiros, ganancia:(g&&g.ars)||0, lista});
+    const r=resumenDePeriodo(lista, g), t=totalesDePlata(lista, g), pers=balFn ? balFn(ym) : null;
+    meses.push({ym, hayDatos:lista.length>0, ingresos:r.ingresos, gastos:r.gastos, ahorrado:r.ahorrado, aMano:r.retiradoAMano, disponible:pers?pers.total:r.disponible, depositos:t.depositos, retiros:t.retiros, ganancia:(g&&g.ars)||0, lista});
   }
   const con=meses.filter(x=>x.hayDatos);
   const suma=k=>r2cm(con.reduce((s,x)=>s+x[k],0));
+  const repetidos=restosRepetidos([].concat(...con.map(x=>x.lista)));
+  const restoIng=r2cm(repetidos.reduce((s,m)=>s+montoARS(m),0)), restoBal=balFn ? r2cm(repetidos.reduce((s,m)=>s+restoEnBalance(m),0)) : restoIng;
   const porCat={};
   let mayor=null;
   con.forEach(x=>x.lista.filter(esConsumo).forEach(m=>{
@@ -33,7 +36,7 @@ function resumenDelAnio(anio, mesFn, ganFn, hastaYM, anterior){
   const mejor=con.length>=2 ? con.reduce((a,b)=>b.disponible>a.disponible?b:a) : null;
   const peor=con.length>=2 ? con.reduce((a,b)=>b.disponible<a.disponible?b:a) : null;
   const caro=con.length>=2 ? con.reduce((a,b)=>b.gastos>a.gastos?b:a) : null;
-  const out={anio, hayDatos:con.length>0, mesesConDatos:con.length, ingresos:suma("ingresos"), gastos:suma("gastos"), ahorrado:suma("ahorrado"), aMano:suma("aMano"), disponible:suma("disponible"),
+  const out={anio, hayDatos:con.length>0, mesesConDatos:con.length, resto:restoIng, miBalance:!!(balFn && con.length && balFn(con[0].ym)), ingresos:r2cm(suma("ingresos")-restoIng), gastos:suma("gastos"), ahorrado:suma("ahorrado"), aMano:suma("aMano"), disponible:r2cm(suma("disponible")-restoBal),
     ahorroNeto:r2cm(con.reduce((s,x)=>s+x.depositos-x.retiros,0)), ganancia:suma("ganancia"),
     promedioGasto: con.length ? r2cm(suma("gastos")/con.length) : 0,
     meses:meses.map(({lista,...x})=>x), top, mayor,
@@ -60,10 +63,13 @@ function anioCabeceraHTML(r){
     <div class="empty-guia">Cuando cargues gastos e ingresos de este año, acá vas a ver cómo te fue mes a mes.</div>
     <button type="button" class="btn-primary empty-cta" onclick="abrirCarga()">Cargar un movimiento</button></div>`;
   const col=r.disponible>=0 ? "var(--save)" : "var(--danger)";
-  return `<div class="cierre-hero"><div class="txt-xs txt-muted">Te quedó disponible en ${r.anio}</div><div class="cierre-hero-num" id="dash-anio-num" style="color:${col};--n:${informeFmt(r.disponible).length}">${informeFmt(r.disponible)}</div></div>
+  return `<div class="cierre-hero"><div class="txt-xs txt-muted">Te quedó disponible en ${r.anio}${r.miBalance?" · Mi balance":""}</div><div class="cierre-hero-num" id="dash-anio-num" style="color:${col};--n:${informeFmt(r.disponible).length}">${informeFmt(r.disponible)}</div></div>
     ${cifras3HTML([{etq:"Ingresos", valor:fmtTotal(r.ingresos), color:"var(--success)", extra:pctFlecha(r.dIngresos,true)}, {etq:"Gastos", valor:fmtTotal(r.gastos), color:"var(--danger)", extra:pctFlecha(r.dGastos,false)}, {etq:"Ahorrado", valor:fmtTotal(r.ahorrado), color:"var(--save)"}])}
-    ${r.dIngresos!==null||r.dGastos!==null?`<p class="cierre-pie txt-xs txt-muted">Los porcentajes comparan con ${r.anio-1}.</p>`:""}`;
+    ${r.dIngresos!==null||r.dGastos!==null?`<p class="cierre-pie txt-xs txt-muted">Los porcentajes comparan con ${r.anio-1}.</p>`:""}${notaRestoHTML(r.resto)}`;
 }
+// La aclaración de los totales de varios meses cuando hubo arrastre.
+const TEXTO_RESTO=x=>`Lo que arrastraste de un mes al otro (${fmtTotal(x)} como «Resto mes pasado») se cuenta una sola vez: ya estaba en el mes en que entró.`;
+const notaRestoHTML=x=>x>0 ? `<p class="cierre-pie txt-xs txt-muted">${TEXTO_RESTO(x)}</p>` : "";
 // Pura. Las frases de "Para recordar" (HTML) del año; [] si no hay nada que contar. No repite lo que ya muestra Año completo en otra tarjeta:
 // el promedio mensual (línea del gráfico) y el resultado de las inversiones (Ingresos por categoría); la imagen para compartir sí lleva el promedio.
 function anioNotas(r){
@@ -80,8 +86,8 @@ function anioNotas(r){
 function resumenDeAnio(anio){
   const hoyYM=currentYM(), hasta=String(anio)===hoyYM.slice(0,4) ? hoyYM : undefined;
   const ganFn=e=>gananciaInvDelMes(e, movs);
-  const ant=resumenDelAnio(anio-1, getMesMov, ganFn, undefined);
-  return resumenDelAnio(anio, getMesMov, ganFn, hasta, ant);
+  const ant=resumenDelAnio(anio-1, getMesMov, ganFn, undefined, null, balancePersDelMes);
+  return resumenDelAnio(anio, getMesMov, ganFn, hasta, ant, balancePersDelMes);
 }
 // Pinta la cabecera y "Para recordar" del año que se mira en "Año completo" (dashYear).
 function pintarResumenAnio(anio){
@@ -127,7 +133,7 @@ function dibujarResumenAnual(canvas, r){
   if(r.mayor) notas.push(`Gasto más grande: ${r.mayor.desc} (${fmtTotal(r.mayor.monto)})`);
   if(r.mesesConDatos>1) notas.push(`Gasto promedio: ${fmtTotal(r.promedioGasto)} por mes`);
   return imgLienzo(canvas, (ctx)=>{
-    let y=imgCabecera(ctx, {titulo:`Enola · Mi ${r.anio}`, etiqueta:"Te quedó disponible", valor:imgMonto(r.disponible), color:r.disponible>=0?IMG.save:IMG.gasto,
+    let y=imgCabecera(ctx, {titulo:`Enola · Mi ${r.anio}`, etiqueta:"Te quedó disponible"+(r.miBalance?" · Mi balance":""), valor:imgMonto(r.disponible), color:r.disponible>=0?IMG.save:IMG.gasto,
       cols:[{etiqueta:"Ingresos", valor:fmtTotal(r.ingresos), color:IMG.ing}, {etiqueta:"Gastos", valor:fmtTotal(r.gastos), color:IMG.gasto}, {etiqueta:"Ahorrado", valor:fmtTotal(r.ahorrado), color:IMG.save}]});
     y=imgSeccion(ctx, y, "Mes a mes: lo que quedó");
     y=imgBarras(ctx, y, r.meses.map((x,i)=>({valor:x.disponible, hay:x.hayDatos, etq:MESES_INICIAL[i]})));

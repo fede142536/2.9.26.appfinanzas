@@ -469,7 +469,10 @@ function exportarPDF(){
   // Dashboard. Antes el balance restaba lo ahorrado DOS veces (estaba adentro de "gastos" y
   // además se descontaba aparte) y no sumaba lo retirado del fondo.
   const rp=resumenDePeriodo(inRange, gananciaInvEntre(desde, hasta));
-  const ing=rp.ingresos, gas=rp.gastos, aho=rp.ahorrado, balance=rp.disponible;
+  // Con «Mi balance», la suma de los meses tal como los ves en Movimientos. En los dos casos lo arrastrado como «Resto mes pasado» cuenta una sola vez.
+  const repetidos=restosRepetidos(inRange), sumaResto=f=>repetidos.reduce((s,m)=>s+f(m),0);
+  const balMeses=usaMiBalance() ? mesesDelRango(desde, hasta).reduce((s,ym)=>s+balancePersDelMes(ym).total,0) : rp.disponible;
+  const ing=Math.round((rp.ingresos-sumaResto(montoARS))*100)/100, gas=rp.gastos, aho=rp.ahorrado, balance=Math.round((balMeses-sumaResto(restoEnBalance))*100)/100;
   const inv=inRange.filter(m=>m.tipo==="Inversion").reduce((s,m)=>s+m.importe,0);
 
   // Por categoría (solo consumo: lo ahorrado tiene su propio total arriba)
@@ -517,8 +520,9 @@ function exportarPDF(){
     <div class="kpi"><div class="kpi-label">Ingresos</div><div class="kpi-val pos">${fmtS(ing)}</div></div>
     <div class="kpi"><div class="kpi-label">Gastos</div><div class="kpi-val neg">${fmtS(gas)}</div></div>
     <div class="kpi"><div class="kpi-label">Ahorrado</div><div class="kpi-val save">${fmtS(aho)}</div></div>
-    <div class="kpi"><div class="kpi-label">Balance</div><div class="kpi-val ${balance>=0?"pos":"neg"}">${fmtS(balance)}</div></div>
+    <div class="kpi"><div class="kpi-label">${usaMiBalance()?"Mi balance":"Balance"}</div><div class="kpi-val ${balance>=0?"pos":"neg"}">${fmtS(balance)}</div></div>
   </div>
+  ${repetidos.length?`<p class="nota">${TEXTO_RESTO(sumaResto(montoARS))}</p>`:""}
   ${inv>0?`<p class="inv-linea">◈ Inversiones del período: ${fmtS(inv)}</p>`:""}
   ${catSorted.length?`<h2>Gastos por categoría</h2>
   <table><thead><tr><th>Categoría</th><th class="right">Total</th><th class="right">% del total</th></tr></thead><tbody>
