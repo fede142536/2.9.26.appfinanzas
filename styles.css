@@ -2345,3 +2345,6 @@ button.tag-chip::after{content:"";position:absolute;inset:-9px -3px}   /* la zon
 .etq-cat span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .etq-cat strong{text-align:right}
 .etq-cat i{height:8px;border-radius:4px;background:var(--border);overflow:hidden}.etq-cat b{display:block;height:100%;border-radius:4px;background:var(--accent)}
+/* Beneficio de la tarjeta: resta del resumen */
+.es-beneficio #tc-frecuente-opt,.es-beneficio .sim-box{display:none}
+.tc-row-monto.benef,.tx-amount.benef{color:var(--success)}

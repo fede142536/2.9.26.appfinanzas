@@ -13,7 +13,7 @@ const BORRADOR_CAMPOS={
   GI:["inp-importe","inp-moneda","inp-cat","inp-subcat","inp-cuenta","inp-fecha","inp-nota","inp-frec-ingreso","ing-sale-ahorro","ing-fondo","inp-ahorro","inp-usa-ahorro",
       "inp-fondo-ticker","inp-fondo-cantidad","inp-traspaso","inp-frecuente","inp-frec-dia","inp-recup-switch","inp-recup"],
   Inversion:["inv-importe","inv-moneda","inv-cat","inv-subcat","inv-ticker","inv-cantidad","inv-mep","inv-sin-plata","inv-sale-ahorro","inv-fondo","inv-fondo-compra","inv-fondo-compra-sel","inv-cuenta","inv-fecha","inv-nota"],
-  Tarjeta:["tc-desc","tc-total","tc-moneda","tc-tarjeta","tc-cat","tc-cuenta","tc-frecuente","tc-fecha","tc-cuotas","tc-mes-inicio","tc-mes-inicio-frec","tc-mes-fin","tc-frec-dia","tc-nota"],
+  Tarjeta:["tc-desc","tc-total","tc-moneda","tc-tarjeta","tc-beneficio","tc-cat","tc-cuenta","tc-frecuente","tc-fecha","tc-cuotas","tc-mes-inicio","tc-mes-inicio-frec","tc-mes-fin","tc-frec-dia","tc-nota"],
   Cambio:["cambio-ars","cambio-usd","cambio-ahorro","cambio-usaahorro","cambio-cuenta","cambio-fecha","cambio-nota"]
 };
 // Con que uno de estos tenga algo escrito, hay algo que perder.
@@ -48,7 +48,7 @@ function describirBorrador(b){
     Gasto:["un gasto",c["inp-importe"],c["inp-moneda"],c["inp-nota"]],
     Ingreso:["un ingreso",c["inp-importe"],c["inp-moneda"],c["inp-nota"]],
     Inversion:["una inversión",c["inv-importe"],c["inv-moneda"],c["inv-ticker"]],
-    Tarjeta:["una compra con tarjeta",c["tc-total"],c["tc-moneda"],c["tc-desc"]],
+    Tarjeta:[c["tc-beneficio"] ? "un beneficio de la tarjeta" : "una compra con tarjeta",c["tc-total"],c["tc-moneda"],c["tc-desc"]],
     Cambio:["un cambio de moneda",c["cambio-usd"]||c["cambio-ars"],c["cambio-usd"]?"USD":"ARS",c["cambio-nota"]]
   }[b.tipo]||["una carga","","",""];
   return que+(t(monto) ? ` de ${moneda==="USD"?"US$ ":"$"}${t(monto)}` : "")+(t(detalle) ? ` · ${t(detalle)}` : "");

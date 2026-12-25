@@ -147,7 +147,12 @@ function filasDeTexto(texto, hoyISO){
 }
 
 // Pura. Le pone a cada renglón si la plata salió (-1), entró (1) o no se sabe (0). En una tarjeta un importe positivo es un consumo; en una cuenta, un ingreso.
+const COMP_BENEFICIO=/\b(bonif\w*|devol\w*|dev|reint\w*|benef\w*|promo\w*|descuentos?|dto|cashback|anulac\w*|ajustes?|nota de credito|creditos?|cred|cr|ahorro)\b/;
 function conSentido(filas, esTarjeta){
+  if(esTarjeta){   // algunos resúmenes ponen las COMPRAS en negativo: si la mayoría lo está (y no son bonificaciones), se lee al revés
+    const conSigno=filas.filter(f=>f.columna==="importe" && !COMP_BENEFICIO.test(sinAcentosMin(f.desc)) && !/\bpagos?\b|\bgracias\b/.test(sinAcentosMin(f.desc))), neg=conSigno.filter(f=>f.monto<0).length;
+    if(neg>1 && neg>conSigno.length-neg) filas=filas.map(f=>f.columna==="importe" ? {...f, monto:-f.monto} : f);
+  }
   const hayNeg=filas.some(f=>f.columna==="importe" && f.monto<0);
   return filas.map(f=>({...f, monto:Math.round(Math.abs(f.monto)*100)/100,
     signo:f.columna==="debito" ? -1 : f.columna==="credito" ? 1 : esTarjeta ? (f.monto>0 ? -1 : 1) : hayNeg ? (f.monto<0 ? -1 : 1) : 0}));
@@ -166,7 +171,16 @@ function pistaDeRenglon(f){
   if(/\bcuentas? propias?\b|\bmismo titular\b|\bentre (mis |tus |sus )?cuentas\b/.test(t)) return "propia";
   return null;
 }
-const COMP_PISTAS={efectivo:"Es plata que sacaste, no un gasto: pasa a Efectivo", tarjeta:"Es el pago de la tarjeta: esas compras ya cuentan en Tarjetas", inversion:"Parece una inversión, no un gasto ni un ingreso", propia:"Parece plata entre tus cuentas: no es gasto ni ingreso"};
+// Pura. Lo que viene a favor en el resumen de una TARJETA: un beneficio (baja lo que pagás) o tu propio pago del resumen anterior.
+function pistaDeTarjeta(f){
+  if(!(f.signo>0)) return null;
+  const t=sinAcentosMin(f.desc);
+  return /\bpagos?\b|\bgracias\b|\btransferencias?\b/.test(t) && !COMP_BENEFICIO.test(t) ? "pagotc" : "beneficio";
+}
+// El mismo beneficio cargado antes como ingreso (así lo hacía la app): si se carga también en la tarjeta, cuenta dos veces.
+const ingresoDelBeneficio=f=>movs.find(m=>m.tipo==="Ingreso" && !m.frecuente && !m.cambioId && !m.devolucionDeId && !m.origenInvId && (m.moneda==="USD" ? "USD" : "ARS")===f.moneda
+  && Math.abs((f.moneda==="USD" ? m.importeOrig : m.importe)-f.monto)<=1 && diasEntreISO(String(m.fecha||"").slice(0,10), f.fecha)<=COMP_DIAS);
+const COMP_PISTAS={beneficio:"🎁 Beneficio: resta de lo que pagás", pagotc:"Es tu pago de un resumen anterior, no un beneficio", efectivo:"Es plata que sacaste, no un gasto: pasa a Efectivo", tarjeta:"Es el pago de la tarjeta: esas compras ya cuentan en Tarjetas", inversion:"Parece una inversión, no un gasto ni un ingreso", propia:"Parece plata entre tus cuentas: no es gasto ni ingreso"};
 
 // ── Comparar ──
 // Pura. `cands`: lo cargado en la app: {id, tc, fecha, montos:[…], moneda, signo, texto, propia (es de esta cuenta o tarjeta), flexible (se repite cada mes: no importa el día), cuotas, cuenta}.
@@ -219,13 +233,13 @@ function candidatosDeCuenta(cuenta, desde, hasta){
 function candidatosDeTarjeta(tarjeta, desde, hasta){
   const out=[], ini=addMonths(desde.slice(0,7),-1), fin=addMonths(hasta.slice(0,7),2);
   tcs.forEach(t=>{
-    const base={id:t.id, tc:true, moneda:t.moneda==="USD"?"USD":"ARS", signo:-1, texto:[t.desc,t.nota,t.cat].filter(Boolean).join(" "), titulo:t.desc||t.cat||"Compra", cuenta:t.tarjeta||""};
+    const base={id:t.id, tc:true, moneda:t.moneda==="USD"?"USD":"ARS", signo:esBeneficioTc(t) ? 1 : -1, texto:[t.desc,t.nota,t.cat].filter(Boolean).join(" "), titulo:t.desc||t.cat||"Compra", cuenta:t.tarjeta||""};
     if(t.frecuente){
       mesesDesdeHasta(desde.slice(0,7), hasta.slice(0,7)).forEach(ym=>{ if(getCuotaEnMes(t,ym) || getCuotaEnMes(t,addMonths(ym,1))) out.push({...base, fecha:`${ym}-01`, flexible:true, montos:[...new Set([getMontoEnMes(t,ym),getMontoEnMes(t,addMonths(ym,1))])], propia:getTarjetaEnMes(t,ym)===tarjeta, noEsperar:true}); });
       return;
     }
     if(!mesesDesdeHasta(ini,fin).some(ym=>getCuotaEnMes(t,ym))) return;
-    out.push({...base, fecha:String(t.fecha||(t.mesInicio+"-01")).slice(0,10), montos:[...new Set([getMontoEnMes(t,t.mesInicio),t.total])], cuotas:t.cuotasTotal, propia:t.tarjeta===tarjeta});
+    out.push({...base, fecha:String(t.fecha||(t.mesInicio+"-01")).slice(0,10), montos:[...new Set([montoTcSinSigno(t,t.mesInicio),t.total])], cuotas:t.cuotasTotal, propia:t.tarjeta===tarjeta});
   });
   return out;
 }
@@ -278,6 +292,7 @@ async function textoDePdf(buffer){
 
 // ── Pantalla ──
 let comp=null;            // {origen:"c:Banco"|"t:Visa", filas, nombre, ignoradas:Set}: vive en memoria, no se guarda
+let compReemplaza=0;       // el ingreso que se borra al guardar ese beneficio en la tarjeta
 let compVolver=false;     // se fue a Cargar desde acá: al guardar, vuelve
 // El banco que más usaste en los últimos meses: «Cuentas» y «Efectivo» no tienen resumen.
 function bancoHabitual(){
@@ -343,12 +358,12 @@ function renderComparar(){
   }
   const r=resultadoComparar(), m=(n,mon)=>mon==="USD" ? `USD ${fmtNum2(n)}` : fmtS(n);
   const fila=(f,acc,sub)=>`<div class="comp-fila"><div class="comp-info"><div class="comp-t">${escapeHtml(f.titulo||f.desc||"Sin descripción")}</div><div class="comp-s">${fechaCortaAr(f.fecha)}${f.cuota?` · cuota ${f.cuota.n}/${f.cuota.de}`:""}${sub?` · ${sub}`:""}</div></div>
-    <div class="comp-m num${f.signo>0?" pos":""}">${f.signo>0?"+":""}${m(f.montos ? f.montos[0] : f.monto, f.moneda)}</div>${acc?`<div class="comp-a">${acc}</div>`:""}</div>`;
+    <div class="comp-m num${f.signo>0?" pos":""}">${f.signo>0?(r.esTc?"−":"+"):""}${m(f.montos ? f.montos[0] : f.monto, f.moneda)}</div>${acc?`<div class="comp-a">${acc}</div>`:""}</div>`;
   const ver=c=>`<button type="button" class="btn-sm" onclick="compVer(${Number(c.id)},${c.tc?"true":"false"})">Ver</button>`;
   const sec=(t,x)=>x ? `<div class="concil-sec">${t}</div>${x}` : "";
   const enBloque=!r.esTc && r.faltan.filter(x=>x.f.moneda==="ARS" && !pistaDeRenglon(x.f)).length>1;
-  const falta=x=>{ const p=r.esTc ? null : pistaDeRenglon(x.f), boton=p==="tarjeta" ? "Ir a Tarjetas" : p==="efectivo" ? "Cargar retiro" : p==="propia" && x.f.signo>0 ? "" : "Cargar";
-    return fila(x.f, `${boton?`<button type="button" class="btn-sm comp-si" onclick="compCargar(${x.i})">${boton}</button>`:""}<button type="button" class="cierre-x" aria-label="No cargar este renglón" onclick="compIgnorar(${x.i})">×</button>`, p ? `<span class="comp-pista">${COMP_PISTAS[p]}</span>` : ""); };
+  const falta=x=>{ const p=r.esTc ? pistaDeTarjeta(x.f) : pistaDeRenglon(x.f), ya=p==="beneficio" && ingresoDelBeneficio(x.f), boton=p==="pagotc" ? "" : ya ? "Pasar a la tarjeta" : p==="tarjeta" ? "Ir a Tarjetas" : p==="efectivo" ? "Cargar retiro" : p==="propia" && x.f.signo>0 ? "" : "Cargar";
+    return fila(x.f, `${boton?`<button type="button" class="btn-sm comp-si" onclick="compCargar(${x.i})">${boton}</button>`:""}<button type="button" class="cierre-x" aria-label="No cargar este renglón" onclick="compIgnorar(${x.i})">×</button>`, p ? `<span class="comp-pista">${COMP_PISTAS[p]}${ya ? ". Lo tenés cargado como ingreso" : ""}</span>` : ""); };
   body.innerHTML=`${origen}
     <div class="comp-res"><strong class="${r.faltan.length?"":"ok"}">${r.faltan.length ? `Te ${r.faltan.length===1?"falta":"faltan"} cargar ${r.faltan.length}` : "✓ No te falta cargar nada"}</strong>
       <span>${r.coinciden.length} de ${r.total} ya ${r.coinciden.length===1?"está":"están"} en la app · del ${fechaCortaAr(r.desde)} al ${fechaCortaAr(r.hasta)}</span></div>
@@ -365,7 +380,8 @@ function compVer(id, tc){ cerrarComparar(); if(tc) openEditTcModal(id); else ope
 const compSugerida=(desc,tp)=>{ const s=sugerirParaCargaRapida(desc,tp), cats=getCats(tp); return s && cats[s.cat] ? s : null; };
 // Lleva el renglón al formulario de Cargar, ya completo. No guarda: lo revisás y tocás Guardar, y volvés a la lista.
 async function compCargar(i){
-  const f=conSentido(comp.filas, comp.origen.startsWith("t:"))[i], esTc=comp.origen.startsWith("t:") && f.signo<=0, nombre=comp.origen.slice(2), pista=comp.origen.startsWith("t:") ? null : pistaDeRenglon(f);
+  const f=conSentido(comp.filas, comp.origen.startsWith("t:"))[i], esTc=comp.origen.startsWith("t:"), nombre=comp.origen.slice(2), pista=esTc ? pistaDeTarjeta(f) : pistaDeRenglon(f), ya=pista==="beneficio" ? ingresoDelBeneficio(f) : null;
+  if(pista==="pagotc") return;
   if(pista==="tarjeta"){ cerrarComparar(); irAPagina("tc"); return; }
   if(pista==="efectivo"){
     abrirSacarEfectivo(); if(!document.getElementById("modal-efectivo").classList.contains("open")) return;
@@ -374,14 +390,19 @@ async function compCargar(i){
   }
   if(hayCargaSinGuardar() && !await mostrarConfirm(`En Cargar tenés sin guardar ${describirBorrador(borradorDelFormulario())}. ¿Lo reemplazo por este renglón?`, {titulo:"Hay algo sin guardar", textoOk:"Reemplazar"})) return;
   const tp=esTc ? "Tarjeta" : pista==="inversion" ? "Inversion" : tipoDeRenglon(f), s=(tp!=="Inversion" && compSugerida(f.desc, tp))||{};
-  cerrarComparar(); showPage("cargar", null); vaciarFormularioDeCarga(tipo);
-  aplicarCargaRapida(esTc ? {tipo:tp, nota:f.desc, importe:f.cuota ? Math.round(f.monto*f.cuota.de*100)/100 : f.monto, moneda:f.moneda, tarjeta:nombre, cat:s.cat||"", cuenta:"", cuotas:f.cuota ? f.cuota.de : 1, fecha:f.fecha}
+  let reemplaza=0;
+  if(ya){
+    const pasar=await mostrarConfirm(`Ya lo tenés cargado como ingreso el ${fechaCortaAr(ya.fecha)}${ya.nota ? ` («${ya.nota}»)` : ""}.\n\nAl guardarlo en la tarjeta, ese ingreso se borra para que no cuente dos veces.`, {titulo:"Pasar a la tarjeta", textoOk:"Pasarlo", textoCancelar:"Es otro"});
+    if(pasar) reemplaza=ya.id;
+  }
+  cerrarComparar(); showPage("cargar", null); vaciarFormularioDeCarga(tipo); compReemplaza=reemplaza;
+  aplicarCargaRapida(esTc ? {tipo:tp, nota:f.desc, importe:f.cuota ? Math.round(f.monto*f.cuota.de*100)/100 : f.monto, moneda:f.moneda, tarjeta:nombre, cat:s.cat||(pista==="beneficio" ? "Beneficios" : ""), cuenta:"", cuotas:f.cuota ? f.cuota.de : 1, fecha:f.fecha, beneficio:pista==="beneficio"}
     : pista==="inversion" ? {tipo:tp, nota:f.desc, importe:f.monto, moneda:f.moneda, cat:/plazo fijo/i.test(f.desc) ? "" : "FCI", subcat:f.signo>0 ? "Rescate capital" : "Suscripción", ticker:"", cuenta:nombre, fecha:f.fecha}
     : {tipo:tp, nota:f.desc, importe:f.monto, moneda:f.moneda, cat:s.cat||"", subcat:s.subcat||"", cuenta:comp.origen.startsWith("c:") ? nombre : "", fecha:f.fecha});
   if(pista==="propia"){ const t=document.getElementById("inp-traspaso"); t.checked=true; t.dispatchEvent(new Event("change",{bubbles:true})); }
   if(typeof ajustarTodosLosMontos==="function") ajustarTodosLosMontos();
   window.scrollTo(0,0); compVolver=true; guardarBorradorYa();
-  showToast(f.signo ? "Revisá la categoría y tocá Guardar" : "Revisá si es gasto o ingreso, y tocá Guardar");
+  showToast(pista==="beneficio" ? "Resta del resumen: revisá y tocá Guardar" : f.signo ? "Revisá la categoría y tocá Guardar" : "Revisá si es gasto o ingreso, y tocá Guardar");
 }
 function compCargarTodas(){
   const r=resultadoComparar(), base=Date.now();

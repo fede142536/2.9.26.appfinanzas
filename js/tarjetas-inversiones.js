@@ -37,7 +37,11 @@ function getCuotaEnMes(tc, ym){
 // Devuelve el monto vigente para un gasto en un mes dado.
 // Para cuotas: total/cuotasTotal (siempre la misma).
 // Para frecuentes: aplica el último cambio cuya fecha "desde" sea <= ym, o usa total si no hay cambios.
-function getMontoEnMes(tc, ym){
+// Un BENEFICIO de la tarjeta (bonificación, reintegro, devolución que viene en el resumen) no es un ingreso: baja lo que vas a pagar. Se guarda como una compra
+// más, con su importe en positivo y la marca `beneficio`; el signo se pone ACÁ y en ningún otro lado, así restan solos el resumen, la tarjeta y la categoría.
+const esBeneficioTc=t=>!!t && t.beneficio===true;
+function getMontoEnMes(tc, ym){ const n=montoTcSinSigno(tc, ym); return esBeneficioTc(tc) && n ? -n : n; }
+function montoTcSinSigno(tc, ym){
   if(tc.frecuente){
     let monto=tc.total; // monto base
     if(Array.isArray(tc.cambios)){
@@ -92,6 +96,12 @@ function cambiarTarjetaFrecuente(t, desde, tarjeta, soloEseMes){
   return true;
 }
 
+// Pura. Lo que hay que pagar por esos consumos: cada tarjeta se paga por separado, así que un saldo a favor en una (beneficios mayores que las compras) no baja la otra.
+function totalAPagarTc(lista, usd){
+  const por=new Map(); (lista||[]).forEach(m=>{ if((m.moneda==="USD")===!!usd) por.set(m.tarjeta||"", (por.get(m.tarjeta||"")||0)+(m.importe||0)); });
+  return Math.round([...por.values()].reduce((s,v)=>s+Math.max(v,0),0)*100)/100;
+}
+
 // Devuelve los "movimientos virtuales" de cuotas / frecuentes que caen en el mes ym
 function getTcMovsEnMes(ym){
   return tcs.map(t=>{
@@ -110,6 +120,7 @@ function getTcMovsEnMes(ym){
       moneda: t.moneda||"ARS",
       importe: importeMes,
       importeTotal: t.frecuente?null:t.total,
+      beneficio: esBeneficioTc(t),
       cuotasTotal: t.cuotasTotal,
       nCuota: n,
       frecuente: !!t.frecuente,
@@ -848,8 +859,8 @@ function mesesConCuotasPendientes(desde){
     const enUSD=movs.filter(m=>m.moneda==="USD");
     out.push({
       ym, movs,
-      totalARS: enARS.reduce((s,m)=>s+(m.importe||0),0),
-      totalUSD: enUSD.reduce((s,m)=>s+(m.importe||0),0),
+      totalARS: totalAPagarTc(enARS),
+      totalUSD: totalAPagarTc(enUSD, true),
       // Alguna de las compras de este mes no tiene un monto usable: el total de abajo es una
       // suma parcial, no el total del mes.
       incompleto: movs.some(m=>numeroRoto(m.importe))
@@ -892,7 +903,7 @@ function renderTcTimeline(){
     const movs=getTcMovsEnMes(ym);
     datos.push({
       ym,
-      ars: movs.filter(m=>m.moneda!=="USD").reduce((s,m)=>s+(m.importe||0),0),
+      ars: totalAPagarTc(movs),
       usd: movs.some(m=>m.moneda==="USD"),
       incompleto: movs.some(m=>numeroRoto(m.importe))
     });
@@ -960,14 +971,14 @@ function renderTcPendientes(){
     // tenía ningún acceso para corregir una compra con tarjeta.
     html+=`<div class="card tc-lista">`+ordenado.map((m,i)=>{
       const icon=getIcon(m.cat,"💳");
-      const tag=m.frecuente?"🔁 Mensual fijo":`Cuota ${m.nCuota} de ${m.cuotasTotal}`;
-      const barra=m.frecuente?"":`<div class="tc-row-progreso" role="img" aria-label="Cuota ${m.nCuota} de ${m.cuotasTotal}"><div class="tc-row-progreso-fill" style="width:${Math.max(0,Math.round(m.nCuota/m.cuotasTotal*100))}%"></div></div>`;
-      const monto=m.moneda==="USD"?`USD ${fmtNum2(m.importe||0)}`:fmtS(m.importe);
+      const unaSola=m.beneficio && m.cuotasTotal===1, tag=m.frecuente?"🔁 Mensual fijo":(m.beneficio?"🎁 Beneficio":"")+(unaSola?"":`${m.beneficio?" · ":""}Cuota ${m.nCuota} de ${m.cuotasTotal}`);
+      const barra=m.frecuente||unaSola?"":`<div class="tc-row-progreso" role="img" aria-label="Cuota ${m.nCuota} de ${m.cuotasTotal}"><div class="tc-row-progreso-fill" style="width:${Math.max(0,Math.round(m.nCuota/m.cuotasTotal*100))}%"></div></div>`;
+      const monto=m.beneficio?`−${m.moneda==="USD"?`USD ${fmtNum2(-m.importe)}`:fmtS(-m.importe)}`:m.moneda==="USD"?`USD ${fmtNum2(m.importe||0)}`:fmtS(m.importe);
       const restantes=m.cuotasTotal-m.nCuota;
       const finYm=addMonths(mesTc,restantes);
       const fechaVto=m.frecuente ? fechaVencimiento(mesTc, m.diaVto) : null;
       const finTxt=m.frecuente ? (fechaVto ? (m.pagado?"✓ pagado":`vence ${fmtDiaMes(fechaVto)}`) : "")
-                               : (restantes<=0?"última cuota":`termina ${abrevMes3(finYm).toLowerCase()} ${finYm.slice(2,4)}`);
+                               : unaSola ? "resta del resumen" : (restantes<=0?"última cuota":`termina ${abrevMes3(finYm).toLowerCase()} ${finYm.slice(2,4)}`);
       return `<div class="tc-row" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click()}" onclick="openEditTcModal(${m.id},${attrJS(mesTc)})">
         <div class="tc-row-icon">${icon}</div>
         <div class="tc-row-mid">
@@ -975,7 +986,7 @@ function renderTcPendientes(){
           <div class="tc-row-sub"><span>${tarjetaConBancoHTML(m.tarjeta, bancosTc)} · ${tag}</span></div>${barra}
         </div>
         <div class="tc-row-right">
-          <div class="tc-row-monto">${monto}</div>
+          <div class="tc-row-monto${m.beneficio?" benef":""}">${monto}</div>
           ${finTxt?`<div class="tc-row-fin">${finTxt}</div>`:""}
         </div>
       </div>`;
@@ -1041,11 +1052,12 @@ function renderTarjetas(){
 
   // ── BALANCE DEL MES SELECCIONADO ──
   const movsMes = getTcMovsEnMes(ymSel);
-  const totalMesARS = movsMes.filter(m=>m.moneda!=="USD").reduce((s,m)=>s+m.importe,0);
-  const totalMesUSD = movsMes.filter(m=>m.moneda==="USD").reduce((s,m)=>s+m.importe,0);
+  const totalDe=usd=>movsMes.some(m=>(m.moneda==="USD")===usd && numeroRoto(m.importe)) ? NaN : totalAPagarTc(movsMes, usd);   // con una compra sin monto se ve «—», no un total de menos
+  const totalMesARS = totalDe(false), totalMesUSD = totalDe(true);
   const cantidadMes = movsMes.length;
   const nFrec = movsMes.filter(m=>m.frecuente).length;
-  const nCuotas = cantidadMes - nFrec;
+  const benefMes = movsMes.filter(m=>m.beneficio);
+  const nCuotas = cantidadMes - nFrec - benefMes.length;
   // Subtotales por tarjeta (Visa, Master, etc.) y por categoría del mes — separados por
   // moneda, porque pesos y dólares no se suman entre sí.
   const porTarjeta = {};
@@ -1070,6 +1082,8 @@ function renderTarjetas(){
       if(totalMesUSD>0) partes.push(`+ USD ${fmtNum2(totalMesUSD)}`);
       if(nCuotas>0) partes.push(`${nCuotas} en cuotas`);
       if(nFrec>0) partes.push(`${nFrec} fijos`);
+      const bARS=-benefMes.filter(m=>m.moneda!=="USD").reduce((s,m)=>s+m.importe,0), bUSD=-benefMes.filter(m=>m.moneda==="USD").reduce((s,m)=>s+m.importe,0);
+      if(benefMes.length) partes.push(`🎁 ya descontados ${[bARS?fmtTotal(bARS):"", bUSD?`USD ${fmtNum2(bUSD)}`:""].filter(Boolean).join(" + ")} de beneficios`);
       subtitulo=partes.join(" · ");
     }
     // [AAA tarjetas] El total es la cifra protagonista: --n (largo del texto final) la achica sola si no entra (ver .tc-hero-monto).
@@ -1128,6 +1142,7 @@ function resumenesTcHTML(ym){
     const movPago=d.pagadoCon[r.moneda] ? movs.find(m=>m.id===d.pagadoCon[r.moneda]) : null;
     const pagadoLigado=r.total>0 && r.resta===0;          // pagos cargados con la versión anterior
     const pagado=pagadoManual||pagadoLigado;
+    const aFavor=r.total<=0 && getTcMovsEnMes(ym).some(m=>m.beneficio && (m.tarjeta||"")===r.tarjeta && monedaTc(m.moneda)===r.moneda);   // los beneficios cubren todo el resumen
 
     // Las fechas, tocables para cambiarlas. Sin ninguna se ofrece cargarlas: es lo que enciende
     // los avisos de Movimientos y el Dashboard. El color urge solo si todavía falta pagar.
@@ -1151,6 +1166,8 @@ function resumenesTcHTML(ym){
     } else if(pagadoLigado){
       sub=`<div class="tc-res-sub ok">✓ Pagado ${fmt(r.pagado,r.moneda)}</div>`;
       right=`<button type="button" class="tc-res-btn tc-res-btn-sec" onclick="deshacerPagoTc(${attrJS(ym)},${attrJS(r.tarjeta)},${attrJS(r.moneda)})">Deshacer</button>`;
+    } else if(aFavor){
+      sub=`<div class="tc-res-sub ok">🎁 ${r.total<0?"Saldo a favor":"Los beneficios lo cubren"}: no hay nada que pagar</div>`; right="";
     } else {
       sub=`<div class="tc-res-sub">${r.pagado>0?`Pagaste ${fmt(r.pagado,r.moneda)} · resta <strong>${fmt(r.resta,r.moneda)}</strong>`:"Sin pagar"}</div>`;
       right=`<button type="button" class="tc-res-btn" onclick="abrirPagoTc(${args})">Pagar</button>`;
@@ -2044,7 +2061,7 @@ function openEditTcModal(id, ym){
   editingTcYM=/^\d{4}-\d{2}$/.test(ym||"") ? ym : currentYM();
   editTcVista="datos"; editVista="datos";
   document.getElementById("edit-form-content").innerHTML=renderEditTcForm(t);
-  const tituloEd=document.getElementById("edit-modal-titulo"); if(tituloEd) tituloEd.textContent="Editar compra con tarjeta";
+  const tituloEd=document.getElementById("edit-modal-titulo"); if(tituloEd) tituloEd.textContent=esBeneficioTc(t) ? "Editar beneficio de la tarjeta" : "Editar compra con tarjeta";
   document.getElementById("modal-edit").classList.add("open");
   const rep=document.getElementById("edit-repetir"); if(rep) rep.style.display="none";   // "Repetir" del editor es solo para movimientos
   // Reemplazo el handler del botón de guardar
@@ -2204,7 +2221,7 @@ function renderEditTcFormBase(t){
   }
   // Cuotas: edición simple
   return `
-    <div style="display:inline-block;font-size:10px;font-weight:600;padding:3px 9px;border-radius:10px;background:var(--warning-light);color:var(--warning);margin-bottom:10px">CUOTAS · ${t.cuotasTotal}x</div>
+    <div style="display:inline-block;font-size:10px;font-weight:600;padding:3px 9px;border-radius:10px;background:var(--warning-light);color:var(--warning);margin-bottom:10px">${esBeneficioTc(t) ? "🎁 BENEFICIO" : `CUOTAS · ${t.cuotasTotal}x`}</div>
     <div class="form-group"><label class="form-label" for="edit-tc-desc">Descripción</label>
       <input type="text" id="edit-tc-desc" class="form-input" value="${(t.desc||'').replace(/"/g,'&quot;')}">
     </div>
@@ -2232,6 +2249,8 @@ function renderEditTcFormBase(t){
       <div class="amount-wrap"><span class="amount-prefix" id="edit-tc-prefix">${t.moneda==='USD'?'USD':'$'}</span>
         <input type="number" id="edit-tc-total" class="form-input amount-input" value="${t.total||0}" inputmode="decimal" step="any">
       </div>
+      <label class="opt-row" style="--chk:var(--success);margin-top:10px"><span class="opt-icon">🎁</span><span class="opt-text"><span class="opt-title">Es un beneficio o devolución</span><span class="opt-sub">Resta de lo que pagás en el resumen</span></span>
+        <input type="checkbox" id="edit-tc-beneficio" class="chk-custom"${esBeneficioTc(t)?" checked":""}></label>
     </div>
     <div class="two-col">
       <div class="form-group"><label class="form-label" for="edit-tc-cuotas">Cuotas totales</label>
@@ -2384,6 +2403,7 @@ function guardarEditTc(){
     if(total<=0){showToast("Ingresá un monto válido");return;}
     if(!ini){showToast("Indicá el mes de la 1ª cuota");return;}
     t.total=Math.round(total*100)/100;
+    if(document.getElementById("edit-tc-beneficio")?.checked) t.beneficio=true; else delete t.beneficio;
     t.cuotasTotal=cuotas;
     t.mesInicio=ini;
     if(monedaEl) t.moneda=monedaEl.value;

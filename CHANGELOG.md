@@ -2,7 +2,7 @@
 
 Historial de cambios de la app, del más reciente al más viejo. Se genera solo desde el historial de git con `node scripts/generar-changelog.js`.
 
-**Versión actual: v308**
+**Versión actual: v309**
 
 ## Lo más importante, por etapas
 
@@ -25,6 +25,15 @@ Historial de cambios de la app, del más reciente al más viejo. Se genera solo 
 
 ## 25 de diciembre de 2026
 
+- **v309** · Comparar con el resumen del banco, aviso de repetido y total por etiqueta
+  - Comparar con el resumen (Excel, CSV, PDF o texto pegado): muestra qué falta cargar, qué tiene
+    otro monto y qué está en la app pero no en el resumen. Se lee en el dispositivo, sin enviar ni
+    guardar nada. Extracciones, pagos de tarjeta, inversiones y traspasos propios quedan señalados.
+  - Al guardar algo casi igual a lo ya cargado se pregunta antes (configurable).
+  - Más > Etiquetas: cuánto sumó cada #etiqueta, cruzando categorías y tarjetas.
+  - Arreglo: los avisos automáticos del arranque (copia, vencimientos, novedades) ya no aparecen
+    encima de una carga en curso ni se quedan con el toque de Guardar.
+  - PDF.js 4.10.38 autohospedado; se carga solo al elegir un PDF.
 - **v308** · Lo que cargás ya no se pierde
   - Borrador de Cargar: sobrevive a cerrar o recargar la app y avisa en Movimientos.
   - La actualización automática espera a que no haya nada a medio hacer.

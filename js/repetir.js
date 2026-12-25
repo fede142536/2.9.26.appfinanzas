@@ -11,7 +11,7 @@ function datosParaRepetir(m, hoyISO){
   if(!m) return {motivo:"No encontré ese movimiento"};
   if(m._isTc || m.cuotasTotal!==undefined && m.total!==undefined && !m.tipo){
     if(m.frecuente) return {motivo:"Los gastos frecuentes ya se repiten solos cada mes"};
-    return {r:{tipo:"Tarjeta", nota:m.desc||"", importe:m.total||0, moneda:m.moneda==="USD"?"USD":"ARS", tarjeta:m.tarjeta||"", cat:m.cat||"", cuenta:m.cuenta||"", cuotas:m.cuotasTotal||1, fecha:hoyISO}, flags:{}};
+    return {r:{tipo:"Tarjeta", nota:m.desc||"", importe:m.total||0, moneda:m.moneda==="USD"?"USD":"ARS", tarjeta:m.tarjeta||"", cat:m.cat||"", cuenta:m.cuenta||"", cuotas:m.cuotasTotal||1, fecha:hoyISO, ...(m.beneficio ? {beneficio:true} : {})}, flags:{}};
   }
   if(m.frecuente || m._isFrecVirtual) return {motivo:"Los gastos frecuentes ya se repiten solos cada mes"};
   if(typeof esPataDeCambio==="function" && esPataDeCambio(m)) return {motivo:"Un cambio de moneda se carga de nuevo desde la pestaña Cambio"};

@@ -5,7 +5,7 @@
 // vuelta. Lo que pagás seguido con el mismo monto (el colectivo, el café) no pregunta, salvo que lo hayas cargado hace un instante: eso sí parece una carga doble.
 const REPE_DIAS=3, REPE_HABITO=4, REPE_HABITO_DIAS=60, REPE_INSTANTE_MS=2*60000;
 
-const repeDatos=m=>m.cuotasTotal!==undefined && !m.tipo ? {tipo:"Tarjeta", monto:m.total||0, moneda:m.moneda==="USD"?"USD":"ARS", quien:m.tarjeta||"", texto:m.desc||""}
+const repeDatos=m=>m.cuotasTotal!==undefined && !m.tipo ? {tipo:m.beneficio ? "Beneficio" : "Tarjeta", monto:m.total||0, moneda:m.moneda==="USD"?"USD":"ARS", quien:m.tarjeta||"", texto:m.desc||""}
   : m.tipo==="Inversion" ? {tipo:"Inversion", monto:m.importeUSD>0 && !(m.importe>0) ? m.importeUSD : m.importe||0, moneda:m.importeUSD>0 && !(m.importe>0) ? "USD" : "ARS", quien:`${m.ticker||""}|${m.subcat||""}`.toLowerCase(), texto:m.ticker||""}
   : {tipo:m.tipo, monto:m.moneda==="USD" ? m.importeOrig||0 : m.importe||0, moneda:m.moneda==="USD"?"USD":"ARS", quien:m.cat||"", texto:m.nota||""};
 // Pura. Los que se parecen a `n` (que todavía no está en la lista), del más cercano al más lejano. `ahora` en ms: el id de un movimiento es el momento en que se cargó.

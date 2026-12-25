@@ -20,7 +20,7 @@ function cuotasQueTerminan(lista, desdeYM, cantidad){
       const monto=getMontoEnMes(t, ym);
       if(t.moneda==="USD") usd+=monto; else ars+=monto;
       const ultimo=t.frecuente ? t.mesFin===ym : c===t.cuotasTotal;
-      if(ultimo) terminan.push({desc:t.desc||t.cat||"Compra", tarjeta:getTarjetaEnMes(t, ym), moneda:t.moneda||"ARS", monto, cuotas:t.frecuente?null:t.cuotasTotal, fijo:!!t.frecuente});
+      if(ultimo && !esBeneficioTc(t)) terminan.push({desc:t.desc||t.cat||"Compra", tarjeta:getTarjetaEnMes(t, ym), moneda:t.moneda||"ARS", monto, cuotas:t.frecuente?null:t.cuotasTotal, fijo:!!t.frecuente});
     });
     meses.push({ym, ars:r2(ars), usd:r2(usd), terminan});
   }

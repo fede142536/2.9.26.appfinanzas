@@ -413,9 +413,9 @@ function alertasDelMomento(lista, tcsLista, hoyYMD){
   }
 
   // ── Cuotas y gastos fijos que caen este mes ──
-  const delMes=typeof getTcMovsEnMes==="function" ? getTcMovsEnMes(hoyYM) : [];
+  const deTarjeta=typeof getTcMovsEnMes==="function" ? getTcMovsEnMes(hoyYM) : [], delMes=deTarjeta.filter(m=>!m.beneficio);   // los beneficios bajan el total, no son cuotas
   if(delMes.length){
-    const totalARS=delMes.filter(m=>m.moneda!=="USD").reduce((s,m)=>s+(m.importe||0),0);
+    const totalARS=deTarjeta.filter(m=>m.moneda!=="USD").reduce((s,m)=>s+(m.importe||0),0);
     // La última cuota de una compra es la noticia: el mes que viene ese monto se libera.
     const ultimas=delMes.filter(m=>!m.frecuente && m.nCuota===m.cuotasTotal);
     out.push({

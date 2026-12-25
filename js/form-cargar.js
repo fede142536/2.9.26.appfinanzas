@@ -594,6 +594,21 @@ function toggleFrecuente(){
   }
   calcCuota();
 }
+// Un beneficio no es un gasto fijo ni una cuota para simular: esas opciones se esconden, y la categoría pasa a «Beneficios» (se puede cambiar).
+let catAntesDeBeneficio=null;
+function toggleBeneficioTc(){
+  const on=document.getElementById("tc-beneficio").checked, fr=document.getElementById("tc-frecuente"), cat=document.getElementById("tc-cat"), hay=[...cat.options].some(o=>o.value==="Beneficios");
+  document.getElementById("campos-tc").classList.toggle("es-beneficio", on);
+  if(on && fr.checked){ fr.checked=false; toggleFrecuente(); }
+  if(on && hay && cat.value!=="Beneficios"){ catAntesDeBeneficio=cat.value; cat.value="Beneficios"; }
+  else if(!on && cat.value==="Beneficios" && catAntesDeBeneficio) cat.value=catAntesDeBeneficio;
+  if(!on) catAntesDeBeneficio=null;
+  document.getElementById("tc-total-label").textContent=on ? "Cuánto te descuentan" : fr.checked ? "Monto mensual" : "Monto total";
+  document.getElementById("tc-desc-label").textContent=on ? "Descripción del beneficio" : "Descripción del gasto";
+  document.getElementById("tc-desc").placeholder=on ? "Ej: Bonificación, reintegro" : "Ej: Cuotas celular, Netflix";
+  document.getElementById("tc-fecha-label").textContent=on ? "Fecha del beneficio" : "Fecha de compra";
+  calcCuota();
+}
 // Cambia entre ARS y USD en el form de tarjeta
 function toggleTcMoneda(){
   const isUSD=document.getElementById("tc-moneda").value==="USD";
@@ -614,7 +629,8 @@ function calcCuota(){
     document.getElementById("tc-cuota-val").textContent=total>0?fmtCur(total):cero;
   } else {
     const c=parseInt(document.getElementById("tc-cuotas").value)||1;
-    if(lbl) lbl.textContent="Valor por cuota";
+    const benef=document.getElementById("tc-beneficio").checked;
+    if(lbl) lbl.textContent=benef ? (c>1 ? "Resta por mes del resumen" : "Resta del resumen") : "Valor por cuota";
     document.getElementById("tc-cuota-val").textContent=(total>0&&c>0)?fmtCur(total/c):cero;
   }
   if(typeof ajustarLineaResumen==="function") ajustarLineaResumen(document.getElementById("tc-cuota-val"));
@@ -718,7 +734,10 @@ async function guardar(){
   try{
     await guardarSinFreno();
   } finally {
-    if(movs.length+tcs.length>antes){ guardadoTs=Date.now(); repitiendoId=null; volverAComparar(); }
+    if(movs.length+tcs.length>antes){ guardadoTs=Date.now(); repitiendoId=null;
+      // Este beneficio estaba cargado como ingreso y lo pasaste a la tarjeta: el ingreso se va (con «Deshacer»), o contaría dos veces.
+      if(compReemplaza && tcs[0] && tcs[0].beneficio){ const viejo=compReemplaza; eliminarConDeshacer("mov", m=>m.id===viejo, "Pasado a la tarjeta: el ingreso se borró"); }
+      compReemplaza=0; volverAComparar(); }
     guardando=false;
     if(btn) btn.disabled=false;
     if(typeof guardarBorradorYa==="function") guardarBorradorYa();   // guardado: ya no queda nada pendiente
@@ -756,6 +775,7 @@ async function guardarSinFreno(){
       mesFin,                     // null o "YYYY-MM" (solo frecuentes)
       frecuente:isFrec,
       cambios:[],                 // historial de aumentos: [{desde:"YYYY-MM", monto:N}]
+      ...(!isFrec && document.getElementById("tc-beneficio").checked ? {beneficio:true} : {}),   // resta del resumen (ver getMontoEnMes)
       ...(isFrec && diaValido(document.getElementById("tc-frec-dia")?.value)!==null
           ? {diaVto:diaValido(document.getElementById("tc-frec-dia").value)} : {}),   // opcional: para el aviso de vencimientos
       fecha:document.getElementById("tc-fecha").value,
@@ -763,7 +783,7 @@ async function guardarSinFreno(){
     };
     if(!await confirmarSiEsRepetido(compra)) return;
     tcs.unshift(compra);
-    save();vibrar([15,50,15]);showToast("Tarjeta guardada ✓");
+    save();vibrar([15,50,15]);showToast(compra.beneficio ? "Beneficio guardado: resta del resumen ✓" : "Tarjeta guardada ✓");
     resetForm("Tarjeta");
     return;
   }
@@ -979,6 +999,7 @@ function resetForm(t){
     document.getElementById("tc-cuotas").value="1";
     buildCuotasChips();
     document.getElementById("tc-frecuente").checked=false;
+    document.getElementById("tc-beneficio").checked=false; toggleBeneficioTc();
     document.getElementById("tc-moneda").value="ARS";
     syncCurrencyPill("tc-moneda");
     document.getElementById("tc-amount-prefix").textContent="$";

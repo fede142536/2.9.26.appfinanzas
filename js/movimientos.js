@@ -124,7 +124,7 @@ function showPage(id,btn){
   // si se hace primero el navegador recorta la posición al alto viejo (más corto) y quedás
   // más arriba de donde estabas.
   window.scrollTo(0, PAGINAS_SIEMPRE_ARRIBA.includes(id) ? 0 : (scrollPorPagina[id]||0));
-  if(id!=="cargar" && typeof compVolver!=="undefined"){ compVolver=false; repitiendoId=null; }   // te fuiste sin guardar: ya no se vuelve a la comparación
+  if(id!=="cargar" && typeof compVolver!=="undefined"){ compVolver=false; compReemplaza=0; repitiendoId=null; }   // te fuiste sin guardar: ya no se vuelve a la comparación
   if(typeof guardarBorradorYa==="function") guardarBorradorYa();   // si dejaste algo a medio cargar, se guarda como borrador y se avisa en Movimientos
   if(typeof fabCargarMostrar==="function") fabCargarMostrar();   // el botón del perro vuelve a verse al cambiar de pantalla
 }
@@ -608,6 +608,8 @@ function construirCuerpoTxItem(m){
       const invSign=invEsIngreso?"+":"-";
       if(m.importeUSD>0) amt=`${invSign}USD ${fmtNum2(Math.round(m.importeUSD*100)/100)}`;
       else amt=`${invSign}${fmtS(m.importe||0)}`;
+    } else if(isTc && m.beneficio){
+      amt=m.moneda==="USD" ? `USD ${fmtNum2(-m.importe)}` : fmtS(-m.importe);   // sin signo: no es plata que entra, es un descuento del resumen (lo dice el badge)
     } else if(isTc && m.moneda==="USD"){
       amt=`-USD ${fmtNum2(Math.round(m.importe*100)/100)}`;
     } else if(m.moneda==="USD"&&m.importeOrig){
@@ -626,6 +628,7 @@ function construirCuerpoTxItem(m){
       const monedaPref=m.moneda==="USD"?"USD ":"";
       const monedaBadge=m.moneda==="USD"?` <span class="badge badge-accent">USD</span>`:"";
       catExtra+=monedaBadge;
+      if(m.beneficio) catExtra+=` <span class="badge badge-success">🎁 RESTA</span>`;
       if(m.frecuente){
         sub=subtituloFila([subcatVisible(m.subcat), "🔁 Mensual fijo"]);
         // Igual que en los gastos frecuentes comunes: un frecuente que pagás a mano cada mes se marca como pagado (por mes) debajo del monto.
@@ -636,7 +639,7 @@ function construirCuerpoTxItem(m){
           : `<span class="badge badge-danger js-toggle-pago" role="button" tabindex="0" aria-label="Impago. Tocá para marcarlo pagado" data-ym="${ymFrec}">🔁 Marcar pagado</span>`;
       } else {
         const tot=m.moneda==="USD"?`USD ${fmtNum2(m.importeTotal)}`:fmtS(m.importeTotal);
-        sub=subtituloFila([subcatVisible(m.subcat), `Cuota ${m.nCuota}/${m.cuotasTotal}`, `${tot} total`]);
+        sub=subtituloFila([subcatVisible(m.subcat), m.beneficio && m.cuotasTotal===1 ? "Beneficio" : `Cuota ${m.nCuota}/${m.cuotasTotal}`, m.beneficio && m.cuotasTotal===1 ? "" : `${tot} total`]);
       }
     } else if(isInv){
       // Un rescate no es un ingreso y una suscripción no es un gasto: es plata tuya que entra o
@@ -698,7 +701,7 @@ function construirCuerpoTxItem(m){
     // El ícono en sí (el emoji) sigue necesitando sus propios casos; el COLOR (iconClass) es
     // el mismo balde de claseTipoDeMov(), para que nunca se desalinee con el borde de la fila.
     let icon;
-    if(isTc) icon="💳";
+    if(isTc) icon=m.beneficio ? "🎁" : "💳";
     else if(isAhorro) icon="🏦";
     else if(isRetiro) icon="💸";
     else if(invEsIngreso) icon="📥";
@@ -712,7 +715,7 @@ function construirCuerpoTxItem(m){
         ${!isTc?renderTagsChips(m):""}
       </div>
       <div class="tx-amount-wrap">
-        <div class="tx-amount ${amtClass}">${amt}</div>
+        <div class="tx-amount ${amtClass}${isTc && m.beneficio?" benef":""}">${amt}</div>
         ${statusBadge}
       </div>`;
 }
@@ -1324,7 +1327,7 @@ function renderMovs(){
     const mesTcsUSD=mesTcsFiltrados.filter(m=>m.moneda==="USD");
     const totalTcARS=mesTcsARS.reduce((s,m)=>s+m.importe,0);
     const totalTcUSD=mesTcsUSD.reduce((s,m)=>s+m.importe,0);
-    const cantTc=mesTcsFiltrados.length;
+    const benefTc=mesTcsFiltrados.filter(m=>m.beneficio), cantTc=mesTcsFiltrados.length-benefTc.length;
     // El desglose por tarjeta (antes, barras + leyenda acá mismo) ya vive en su propia pestaña
     // (Tarjetas → "Por tarjeta"): repetirlo acá era la misma cuenta dos veces. Lo único que
     // queda del resumen es la cantidad de compras y en cuántas tarjetas (ver handoff).
@@ -1339,7 +1342,11 @@ function renderMovs(){
       mosTc.push(mosaicoHTML("#","Compras","var(--warning)",String(cantTc),
         `en ${nTarjetasUnicas} ${nTarjetasUnicas===1?"tarjeta":"tarjetas"}`));
     }
-    if(totalTcUSD>0){
+    if(benefTc.length){
+      const bA=-benefTc.filter(m=>m.moneda!=="USD").reduce((s,m)=>s+m.importe,0), bU=-benefTc.filter(m=>m.moneda==="USD").reduce((s,m)=>s+m.importe,0);
+      mosTc.push(mosaicoHTML("🎁","Beneficios","var(--success)", bA||!bU ? fmtTotal(bA) : `USD ${fmtNum2(bU)}`, `ya descontados${bA&&bU?` · y USD ${fmtNum2(bU)}`:""}`));
+    }
+    if(totalTcUSD!==0){
       mosTc.push(mosaicoHTML("$","Tarjetas USD","var(--warning)",`USD ${fmtNum2(totalTcUSD)}`,""));
     }
     html+=mosaicosGridHTML(mosTc);
@@ -1347,7 +1354,7 @@ function renderMovs(){
     // Línea informativa específica de tarjetas: ya no tiene superficie propia (ver handoff).
     arrastreEl.className="mov-tarjeta-info";
     const nFrec=mesTcsFiltrados.filter(m=>m.frecuente).length;
-    const nCuotas=mesTcsFiltrados.length-nFrec;
+    const nCuotas=cantTc-nFrec;
     if(mesTcsFiltrados.length){
       const tarjLbl=filtroTarjeta?` · ${escapeHtml(filtroTarjeta)}`:"";
       arrastreEl.innerHTML=`💳 ${nCuotas} ${nCuotas===1?"cuota":"cuotas"} · 🔁 ${nFrec} ${nFrec===1?"frecuente":"frecuentes"}${tarjLbl} · No impacta el saldo`;
@@ -1855,13 +1862,13 @@ async function confirmarBorrarTc(id, ymVisto){
   };
   const cuotas=Math.max(1, t.cuotasTotal||1);
   if(cuotas>1 && t.mesInicio){
-    if(!await mostrarConfirm(`"${t.desc}" es una compra en ${cuotas} cuotas (${moneda}${monto}), de ${mesLbl(t.mesInicio)} a ${mesLbl(addMonths(t.mesInicio, cuotas-1))}.\n\nSe elimina la compra entera, también las cuotas de los meses anteriores. ¿Confirmás?`, {textoOk:"Eliminar todo", peligroso:true})) return;
-    eliminarConDeshacer("tc", x=>x.id===id, "Compra con tarjeta eliminada");
+    if(!await mostrarConfirm(`"${t.desc}" es ${t.beneficio ? "un beneficio" : "una compra"} en ${cuotas} cuotas (${moneda}${monto}), de ${mesLbl(t.mesInicio)} a ${mesLbl(addMonths(t.mesInicio, cuotas-1))}.\n\nSe elimina ${t.beneficio ? "entero" : "la compra entera"}, también las cuotas de los meses anteriores. ¿Confirmás?`, {textoOk:"Eliminar todo", peligroso:true})) return;
+    eliminarConDeshacer("tc", x=>x.id===id, t.beneficio ? "Beneficio eliminado" : "Compra con tarjeta eliminada");
     refrescar();
     return;
   }
   if(await mostrarConfirm(`¿Eliminar "${t.desc}" (${cuotas} ${cuotas===1?"cuota":"cuotas"}, ${moneda}${monto})?`, {textoOk:"Eliminar", peligroso:true})){
-    eliminarConDeshacer("tc", x=>x.id===id, "Compra con tarjeta eliminada");
+    eliminarConDeshacer("tc", x=>x.id===id, t.beneficio ? "Beneficio eliminado" : "Compra con tarjeta eliminada");
     refrescar();
   }
 }

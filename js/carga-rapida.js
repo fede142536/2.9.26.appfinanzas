@@ -391,6 +391,7 @@ function aplicarCargaRapida(r){
     crPonerMonto("tc-total", r.importe, typeof formatearNumeroConMiles!=="undefined" ? formatearNumeroConMiles : null);
     if(typeof pillMoneda==="function") pillMoneda("tc-moneda", r.moneda);
     crPonerSelect("tc-tarjeta", r.tarjeta);
+    const bn=document.getElementById("tc-beneficio"); if(bn && bn.checked!==!!r.beneficio){ bn.checked=!!r.beneficio; toggleBeneficioTc(); }
     crPonerSelect("tc-cat", r.cat);
     crPonerSelect("tc-cuenta", r.cuenta);
     if(typeof pickCuotas==="function") pickCuotas(r.cuotas>0 ? r.cuotas : 1);
