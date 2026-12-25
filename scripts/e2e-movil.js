@@ -640,6 +640,54 @@ escenario("Los avisos que salen solos al abrir no interrumpen una carga: esperan
   await p.waitForFunction(() => document.getElementById("modal-novedades").classList.contains("open"), null, { timeout: 12000 });
 });
 
+// ── Beneficios de la tarjeta ──
+const compraTc = (o) => ({ id: 1, desc: "Supermercado Coto", tarjeta: "", cat: "Supermercado", moneda: "ARS", total: 40000, cuotasTotal: 1, mesInicio: "", mesFin: null, frecuente: false, cambios: [], fecha: "", nota: "", ...o });
+
+escenario("Beneficio en el resumen: se carga en la tarjeta, resta y no suma como ingreso; tu pago no se ofrece", async ({ p, sembrar }) => {
+  const [tj, ym] = await p.evaluate(() => [getTarjetas()[0], addMonths(currentYM(), -1)]), d = x => `${x}/${ym.slice(5)}/${ym.slice(0, 4)}`;
+  const mes = await p.evaluate(f => mesPrimeraCuota(f), ym + "-05");
+  await sembrar({ tcs: [compraTc({ tarjeta: tj, mesInicio: mes, fecha: ym + "-05" })] });
+  await abrirResumen(p, "t:" + tj);
+  await p.fill("#comp-texto", `${d("05")} SUPERMERCADO COTO 40.000,00\n${d("06")} BONIF PROMO COTO -8.000,00\n${d("07")} PAGO EN PESOS -90.000,00`); await tocar(p, ".comp-btn"); await p.waitForTimeout(400);
+  const t = await texto(p, "#comp-body");
+  cierto(/−\$8\.000/.test(t) && /resta de lo que pagás/.test(t) && !/\+\$/.test(t), "el beneficio se muestra restando");
+  cierto(/tu pago de un resumen anterior/.test(t), "el pago se reconoce");
+  igual(await p.evaluate(() => document.querySelectorAll("#comp-body .comp-si").length), 1, "solo el beneficio se puede cargar");
+  await tocar(p, "#comp-body .comp-si"); await p.waitForTimeout(700);
+  igual(await p.evaluate(() => [tipo, document.getElementById("tc-beneficio").checked, document.getElementById("tc-total").value, document.getElementById("tc-tarjeta").value]), ["Tarjeta", true, "8.000", tj], "va al formulario de tarjeta, marcado");
+  await tocar(p, "#btn-guardar"); await p.waitForTimeout(1200);
+  igual(await p.evaluate(([ym, tj]) => [movs.length, tcs.length, resumenTarjetaMes(ym, tj, "ARS", movs).total, resultadoComparar().faltan.length, document.getElementById("modal-comparar").classList.contains("open")], [mes, tj]), [0, 2, 32000, 1, true], "el resumen baja a 32.000, sin ingresos, y vuelve a la lista");
+  await p.evaluate(ym => { cerrarComparar(); mesTc = ym; showPage("tc"); renderTarjetas(); }, mes); await p.waitForTimeout(900);
+  cierto(/32\.000/.test(await texto(p, "#tc-balance")) && /ya descontados \$8\.000/.test(await texto(p, "#tc-balance")), "la pantalla Tarjetas muestra el neto");
+  cierto(/−\$8\.000/.test(await texto(p, "#tc-pendientes")), "y la fila resta");
+});
+
+escenario("Beneficio ya cargado como ingreso: se pasa a la tarjeta y el ingreso se borra (con deshacer)", async ({ p, sembrar }) => {
+  const [tj, ym] = await p.evaluate(() => [getTarjetas()[0], addMonths(currentYM(), -1)]), d = x => `${x}/${ym.slice(5)}/${ym.slice(0, 4)}`;
+  await sembrar({ movs: [{ ...gastoBase, id: 7, tipo: "Ingreso", cat: "Dinero extra", importe: 8000, fecha: ym + "-06", cuenta: "", nota: "Bonif promo coto" }] });
+  await abrirResumen(p, "t:" + tj);
+  await p.fill("#comp-texto", `${d("06")} BONIF PROMO COTO -8.000,00\n${d("08")} COTO 9.000,00`); await tocar(p, ".comp-btn"); await p.waitForTimeout(400);
+  igual(await texto(p, "#comp-body .comp-si"), "Pasar a la tarjeta", "avisa que ya está como ingreso");
+  await tocar(p, "#comp-body .comp-si"); await tocar(p, "#dialogo-btn-ok"); await p.waitForTimeout(800);
+  igual(await p.evaluate(() => movs.length), 1, "hasta guardar no se borra nada");
+  await tocar(p, "#btn-guardar"); await p.waitForTimeout(1200);
+  igual(await p.evaluate(() => [movs.length, tcs.length, tcs[0].beneficio, tcs[0].total, papelera.length, document.getElementById("modal-comparar").classList.contains("open")]), [0, 1, true, 8000, 1, true], "quedó solo en la tarjeta, y el ingreso en la papelera");
+});
+
+escenario("Beneficio a mano en Cargar › Tarjeta: se guarda, se edita y sobrevive a una recarga a medio cargar", async ({ p }) => {
+  await abrirCargar(p, "Tarjeta");
+  await tocar(p, "#tc-beneficio"); await p.waitForTimeout(200);
+  igual(await p.evaluate(() => [document.getElementById("tc-cat").value, document.getElementById("tc-frecuente-opt").offsetParent === null, document.getElementById("tc-cuota-label").textContent]), ["Beneficios", true, "Resta del resumen"], "la opción acomoda el formulario");
+  await escribir(p, "#tc-total", "2500"); await escribir(p, "#tc-desc", "Reintegro"); await p.waitForTimeout(1100);
+  await p.reload(); await p.waitForTimeout(1500);
+  igual(await p.evaluate(() => [tipo, document.getElementById("tc-beneficio").checked, document.getElementById("tc-total").value]), ["Tarjeta", true, "2.500"], "el borrador recuerda que es un beneficio");
+  await p.evaluate(() => showPage("cargar")); await tocar(p, "#btn-guardar"); await p.waitForTimeout(800);
+  igual(await p.evaluate(() => [tcs[0].beneficio, tcs[0].total, getMontoEnMes(tcs[0], tcs[0].mesInicio), document.getElementById("tc-beneficio").checked, document.getElementById("tc-cat").value !== "Beneficios"]), [true, 2500, -2500, false, true], "guardado; el formulario vuelve a compra normal");
+  await p.evaluate(() => { openEditTcModal(tcs[0].id); setVistaEdit("monto"); }); await p.waitForTimeout(500);
+  await tocar(p, "#edit-tc-beneficio"); await p.evaluate(() => guardarEditTc()); await p.waitForTimeout(400);
+  igual(await p.evaluate(() => [!!tcs[0].beneficio, getMontoEnMes(tcs[0], tcs[0].mesInicio)]), [false, 2500], "destildarlo lo vuelve compra");
+});
+
 // ── Ejecución ──
 (async () => {
   const { chromium, devices } = cargarPlaywright();

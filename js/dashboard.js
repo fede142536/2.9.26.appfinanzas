@@ -769,7 +769,7 @@ function resumenUSDdelAnio(lista, anio){
   tcMovs.forEach(t=>{
     const tag=t._resto?"Tarjeta · resta del resumen":(t.frecuente?"Tarjeta · mensual fijo":`Tarjeta · cuota ${t.nCuota}/${t.cuotasTotal}`);
     movimientos.push({fecha:t.fecha, desc:t.desc||"(sin descripción)", cat:t.cat,
-                      etiqueta:tag, efecto:-1, monto:t.importe||0});
+                      etiqueta:t.beneficio?"Tarjeta · beneficio":tag, efecto:t.beneficio?1:-1, monto:Math.abs(t.importe||0)});
   });
   movimientos.sort((a,b)=>String(b.fecha).localeCompare(String(a.fecha)));
 

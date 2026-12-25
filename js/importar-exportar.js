@@ -582,21 +582,21 @@ function exportarExcel(rangoAbierto){
       }
     } else {
       // Cuotas: expandir cada cuota dentro del rango
-      const valorCuota=Math.round((t.total/cuotasTot)*100)/100;
+      const valorCuota=getMontoEnMes({...t, cuotasTotal:cuotasTot}, mesIni);   // un beneficio sale en negativo
       for(let i=0;i<cuotasTot;i++){
         const ym=addMonths(mesIni,i);
         if(!ym) break;
         if(ym<desde||ym>hasta) continue;
         tcRows.push({
           Mes: ym,
-          Tipo: "Cuota",
+          Tipo: esBeneficioTc(t) ? "Beneficio" : "Cuota",
           Descripción: t.desc||"",
           Tarjeta: t.tarjeta||"",
           Categoría: t.cat||"",
           Moneda: t.moneda||"ARS",
           "Cuota": (i+1)+"/"+cuotasTot,
           "Importe del mes": valorCuota,
-          "Total": t.total,
+          "Total": esBeneficioTc(t) ? -t.total : t.total,
           Nota: t.nota||""
         });
       }

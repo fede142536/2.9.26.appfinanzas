@@ -29,7 +29,7 @@ function totalesPorEtiqueta(lista, tarjetas, hoyYM){
     const tags=extraerTags(`${t.desc||""} ${t.nota||""}`); if(!tags.length) return;
     const b={id:t.id, tc:true, moneda:t.moneda==="USD"?"USD":"ARS", cat:t.cat||"Sin categoría", texto:t.desc||t.nota, signo:-1};
     if(t.frecuente) meses(t, ym=>getCuotaEnMes(t,ym)>0).forEach(ym=>sumar(tags,{...b, monto:getMontoEnMes(t,ym), fecha:ym+"-01"}));
-    else sumar(tags,{...b, monto:t.total||0, fecha:String(t.fecha||(t.mesInicio+"-01")).slice(0,10)});
+    else sumar(tags,{...b, monto:(esBeneficioTc(t) ? -1 : 1)*(t.total||0), fecha:String(t.fecha||(t.mesInicio+"-01")).slice(0,10)});
   });
   const r2=x=>Math.round(x*100)/100;
   return [...mapa.values()].map(e=>({...e, ars:r2(e.ars), usd:r2(e.usd), entroArs:r2(e.entroArs), entroUsd:r2(e.entroUsd), devuelven:r2(e.devuelven),

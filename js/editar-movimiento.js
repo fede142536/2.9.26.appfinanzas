@@ -448,7 +448,7 @@ const EDIT_LAYOUTS={
   inv:{tabs:[["datos","Datos"],["cuando","Fecha y cuenta"],["opciones","Opciones"],["todo","Todo"]],
     reglas:{datos:["edit-ticker","edit-cantidad","edit-mep","edit-sin-plata","edit-ars","edit-usd","edit-mep-usd","edit-nota"], cuando:["edit-fecha","edit-cuenta"], opciones:["edit-inv-sale","edit-inv-fondo-compra"]}},
   cuotas:{tabs:[["datos","Datos"],["monto","Monto y cuotas"],["todo","Todo"]],
-    reglas:{datos:["edit-tc-desc","edit-tc-tarj","edit-tc-cat","edit-tc-cuenta","edit-tc-nota"], monto:["edit-tc-moneda","edit-tc-total","edit-tc-cuotas","edit-tc-inicio"]}}
+    reglas:{datos:["edit-tc-desc","edit-tc-tarj","edit-tc-cat","edit-tc-cuenta","edit-tc-nota"], monto:["edit-tc-moneda","edit-tc-total","edit-tc-beneficio","edit-tc-cuotas","edit-tc-inicio"]}}
 };
 let editVista="datos";
 let editLayoutActual=null;

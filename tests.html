@@ -6700,13 +6700,13 @@ function checkboxesDeAlta(html){
 test("ninguna casilla quedó con el estilo nativo del navegador", async ()=>{
   const html=await (await fetch("index.html")).text();
   const cajas=checkboxesDeAlta(html);
-  igual(cajas.length, 20, "esperaba las 20 casillas conocidas (inv-sin-plata, regla-aplicar-viejos, pago-tc-ahorro, pago-tc-adm-chk, frec-ingreso, ahorro, usa-ahorro, traspaso, frecuente, recuperable, inv-mep, inv-sale-ahorro, inv-fondo-compra, ing-sale-ahorro, cal-generico, tc-frecuente, cambio-ahorro, cambio-usaahorro, fechas-tc-repetir, drive-bk-on): " +
+  igual(cajas.length, 21, "esperaba las 21 casillas conocidas (tc-beneficio, inv-sin-plata, regla-aplicar-viejos, pago-tc-ahorro, pago-tc-adm-chk, frec-ingreso, ahorro, usa-ahorro, traspaso, frecuente, recuperable, inv-mep, inv-sale-ahorro, inv-fondo-compra, ing-sale-ahorro, cal-generico, tc-frecuente, cambio-ahorro, cambio-usaahorro, fechas-tc-repetir, drive-bk-on): " +
     cajas.map(c=>c.id).join(", "));
   cajas.forEach(({id, attrs, index})=>{
     cierto(attrs.includes('class="chk-custom"'), `${id} no usa la clase nueva: ${attrs}`);
     cierto(!attrs.includes("accent-color"), `${id} quedó con el recoloreo nativo en vez de la clase: ${attrs}`);
     const entorno=html.slice(Math.max(0,index-400), index);
-    cierto(/--chk:\s*var\(--(save|accent|warning)\)/.test(entorno), `${id} no define su color por --chk en la fila (label.opt-row) que lo envuelve`);
+    cierto(/--chk:\s*var\(--(save|accent|warning|success)\)/.test(entorno), `${id} no define su color por --chk en la fila (label.opt-row) que lo envuelve`);
   });
 });
 
@@ -13075,6 +13075,39 @@ test("etiquetas: suma categorías distintas, tarjetas enteras y fijos por mes; a
   igual([v.ars,v.usd,v.entroArs,v.devuelven,v.items.length,v.desde,v.hasta].join(), "7500,20,700,200,6,2026-12-04,2026-12-09"); igual(v.cats.map(c=>c.cat+c.ars).join(), "Viajes6000,Auto1000,Comida500"); igual(a.ars+"/"+a.items.length, "900/3"); igual(r.length,2);
 });
 test("etiquetas: con o sin tilde es la misma", ()=>{ const r=totalesPorEtiqueta([gas(1,"2026-12-05",10,{nota:"#Córdoba"}),gas(2,"2026-12-05",5,{nota:"#cordoba"})],[],"2026-12"); igual(r.length+":"+r[0].ars, "1:15"); });
+
+grupo("Beneficios de la tarjeta");
+const ben=(id,o)=>({id,desc:"Compra",tarjeta:"Visa",cat:"Otros",moneda:"ARS",total:10000,cuotasTotal:1,mesInicio:"2026-12",mesFin:null,frecuente:false,cambios:[],fecha:"2026-12-05",nota:"",...o});
+test("beneficio: resta del resumen de su tarjeta y del mes, y no toca el balance", ()=>{
+  const l=[ben(1),ben(2,{desc:"Bonificación",total:1500,beneficio:true}),ben(3,{tarjeta:"Amex",total:700})];
+  conTarjetas(l, ()=>{
+    igual(getMontoEnMes(l[1],"2026-12"), -1500); igual(getTcMovsEnMes("2026-12").reduce((s,m)=>s+m.importe,0), 9200);
+    const r=resumenTarjetaMes("2026-12","Visa","ARS",[]); igual([r.total,r.resta].join(), "8500,8500"); igual(resumenTarjetaMes("2026-12","Amex","ARS",[]).total, 700, "no se mezcla con otra tarjeta");
+    const pago={id:9,tipo:"Gasto",importe:8500,moneda:"ARS",fecha:"2026-12-20",pagoTarjeta:{ym:"2026-12",tarjeta:"Visa",moneda:"ARS"}}; igual(resumenTarjetaMes("2026-12","Visa","ARS",[pago]).resta, 0, "pagando el neto queda saldado");
+    igual(totalesDePlata([],{ars:0}).balance, 0); igual(getMesMov("2026-12").some(m=>m.id===2), false, "no aparece como ingreso");
+  });
+});
+test("beneficio: si cubre todo el resumen no queda nada por pagar ni avisa vencimiento", ()=>{
+  conTarjetas([ben(1,{total:1000}),ben(2,{total:1500,beneficio:true})], ()=>{ const r=resumenTarjetaMes("2026-12","Visa","ARS",[]); igual([r.total,r.resta].join(), "-500,0"); });
+});
+test("a pagar: el saldo a favor de una tarjeta no baja lo que se paga en la otra", ()=>{
+  const l=[ben(1,{total:132000}),ben(2,{tarjeta:"Amex",total:5000}),ben(3,{tarjeta:"Amex",total:7000,beneficio:true}),ben(4,{moneda:"USD",total:10}),ben(5,{moneda:"USD",total:4,beneficio:true})];
+  conTarjetas(l, ()=>{ const m=getTcMovsEnMes("2026-12"); igual(totalAPagarTc(m), 132000); igual(totalAPagarTc(m,true), 6); igual(mesesConCuotasPendientes("2026-12")[0].totalARS, 132000); });
+});
+test("beneficio en cuotas, en dólares, y lo que no debe confundirse", ()=>{
+  const b=ben(2,{total:3000,cuotasTotal:3,beneficio:true}), c=ben(1,{total:9000,cuotasTotal:3});
+  igual(["2026-12","2027-02"].map(ym=>getMontoEnMes(b,ym)).join(), "-1000,-1000"); const q=conTarjetas([b,c], ()=>cuotasQueTerminan([b,c],"2026-12")); igual(q.meses.map(x=>x.ars).join(), "2000,2000,2000"); igual(q.meses[2].terminan.map(x=>x.monto).join(), "3000", "lo que termina es la compra, no el beneficio");
+  igual(registrosIncompletos([],[b]).length, 0); igual(posiblesRepetidos(ben(9,{beneficio:true}),[ben(1)],9).length, 0, "la devolución de una compra no es una compra repetida"); igual(posiblesRepetidos(ben(9,{beneficio:true}),[ben(1,{beneficio:true})],9).length, 1);
+  igual(datosParaRepetir(b,"2026-12-24").r.beneficio, true); igual(datosParaRepetir(c,"2026-12-24").r.beneficio, undefined); cierto(/beneficio/.test(describirBorrador({tipo:"Tarjeta",campos:{"tc-total":"500","tc-beneficio":true}})));
+  igual(totalesPorEtiqueta([],[ben(1,{desc:"Hotel #viaje",cat:"Viajes"}),ben(2,{desc:"Reintegro #viaje",cat:"Viajes",total:2000,beneficio:true})],"2026-12")[0].ars, 8000);
+});
+test("resumen de tarjeta: distingue un beneficio de tu propio pago", ()=>{
+  [["BONIF. PROMO COTO",1,"beneficio"],["Devolucion compra",1,"beneficio"],["CR.RG 5617",1,"beneficio"],["Tienda hogar",1,"beneficio"],["PAGO EN PESOS",1,"pagotc"],["Gracias por su pago",1,"pagotc"],["Bonificacion por pago",1,"beneficio"],["COTO",-1,null]].forEach(([desc,signo,p])=>igual(pistaDeTarjeta({desc,signo}), p, desc));
+});
+test("resumen de tarjeta con las compras en negativo: se lee al revés; si no, no se toca", ()=>{
+  const f=(desc,monto)=>({fecha:"2026-12-01",desc,monto,columna:"importe",moneda:"ARS",cuota:null}), s=l=>conSentido(l,true).map(x=>x.signo).join();
+  igual(s([f("Coto",-100),f("Dia",-200),f("Bonif Coto",20)]), "-1,-1,1"); igual(s([f("Coto",100),f("Bonif Coto",-20),f("Bonif Dia",-30)]), "-1,1,1"); igual(s([f("Coto",100),f("Pago en pesos",-900),f("Pago en dolares",-9)]), "-1,1,1");
+});
 
 grupo("Aislamiento de los tests");
 
