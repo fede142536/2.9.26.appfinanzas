@@ -116,6 +116,7 @@ function renderConciliarMes(){
     <div class="form-group" style="margin-top:12px"><label class="form-label" for="concil-real">Lo que tenés realmente</label>
       <div class="amount-wrap"><span class="amount-prefix">$</span><input type="text" id="concil-real" class="form-input amount-input" inputmode="decimal" placeholder="0" autocomplete="off" oninput="previsualizarConciliar()"></div></div>
     <div id="concil-res" role="status" aria-live="polite"></div>
+    <button type="button" class="btn-sm" style="width:100%;margin-top:14px" onclick="abrirComparar()">🧾 Buscar qué falta con el resumen del banco</button>
     <div class="concil-pie"><button type="button" class="btn-sm" onclick="cerrarConciliarMes()">Cerrar</button></div>`;
 }
 function previsualizarConciliar(){

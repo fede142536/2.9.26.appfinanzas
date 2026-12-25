@@ -2,7 +2,7 @@
 
 Historial de cambios de la app, del más reciente al más viejo. Se genera solo desde el historial de git con `node scripts/generar-changelog.js`.
 
-**Versión actual: v307**
+**Versión actual: v308**
 
 ## Lo más importante, por etapas
 
@@ -25,6 +25,11 @@ Historial de cambios de la app, del más reciente al más viejo. Se genera solo 
 
 ## 25 de diciembre de 2026
 
+- **v308** · Lo que cargás ya no se pierde
+  - Borrador de Cargar: sobrevive a cerrar o recargar la app y avisa en Movimientos.
+  - La actualización automática espera a que no haya nada a medio hacer.
+  - App abierta dos veces: al guardar se suma lo de la otra ventana en vez de pisarlo.
+  - Carga rápida: el segundo toque en «Cargar» ya no tapa el «Revisá y tocá Guardar».
 - **v307** · Un solo balance en toda la app, FCI sin doble conteo y «Resto mes pasado» una sola vez
 
 ## 24 de diciembre de 2026

@@ -6,6 +6,7 @@
 // que se ve o se usa; las que solo corrigen algo interno no hace falta anotarlas. Hay un test que pide que la versión actual tenga la suya.
 // Cada entrada: {v: número de versión, titulo, texto, ir: nombre de una de las acciones de NOVEDADES_IR (opcional)}.
 const NOVEDADES=[
+  {v:309, titulo:"Compará con el resumen del banco", texto:"Elegí el resumen de una cuenta o tarjeta (Excel, CSV o PDF) y la app te muestra qué te falta cargar y qué tiene otro monto. Se lee en tu celular, sin mandar nada. Además, si guardás algo casi igual a lo que ya cargaste, te pregunta antes; y si escribís #vacaciones en las notas, en Más › Etiquetas ves cuánto sumó.", ir:"comparar"},
   {v:308, titulo:"Lo que cargás ya no se pierde", texto:"Si dejás un movimiento a medio cargar, la app te avisa en Movimientos con «Seguir», aunque la hayas cerrado. Además, ya no se actualiza sola mientras estás cargando, y si la tenés abierta dos veces (instalada y en el navegador) una no borra lo que guardaste en la otra.", ir:"movimientos"},
   {v:307, titulo:"El mismo balance en todas las pantallas", texto:"Si usás «Mi balance», ahora es el número del mes en toda la app: también en el cierre del mes, el año completo, los informes, el PDF y «¿Llego a fin de mes?», que seguían mostrando el de siempre. Además, la ganancia de un fondo (FCI) ya no se cuenta dos veces en «Mi balance», los rendimientos de FCI ahora suman, y «Resto mes pasado» se cuenta una sola vez al sumar varios meses. Por eso algunos números pueden cambiar.", ir:"movimientos"},
   {v:306, titulo:"Cerrar una posición sin plata y doble toque seguro", texto:"Al cargar o editar una operación de Inversiones hay una casilla nueva: «Solo cierra la posición». Sirve para dejar en cero un fondo o una cartera cuando la plata no entró ni salió de tu bolsillo: no suma ni resta en tu balance ni en Mi balance. Además, Conciliar te avisa si hay rescates que suman al balance y podrían ser de este tipo. Y arreglamos un doble toque en «Guardar»: si aparecía el aviso de «importe muy alto, ¿es correcto?», el segundo toque lo cancelaba o lo aceptaba sin que lo leyeras y el movimiento podía no guardarse. Ahora los avisos ignoran los toques en su primer instante.", ir:"movimientos"},
@@ -69,6 +70,7 @@ const NOVEDADES_IR={
   revision:()=>{ irAPagina("inv"); setInvVista("cart"); abrirRevisionInversiones(); },
   cartera:()=>{ irAPagina("inv"); setInvVista("cart"); },
   movimientos:()=>irAPagina("mov"),
+  comparar:()=>{ irAPagina("mov"); abrirComparar(); },
   tarjetas:()=>irAPagina("tc"),
   patrimonio:()=>{ irAPagina("dash"); abrirPatrimonio(); },
   ahorros:()=>irAPagina("ahorro"),
@@ -130,4 +132,8 @@ function avisarNovedades(intento){
   const items=novedadesPendientes(vista, actual);
   if(!items.length){ guardarPreferencia(NOVEDADES_VISTA_KEY, String(actual)); return; }
   abrirNovedades(items, false);
+  novedadesSolaTs=Date.now();
 }
+// Se abrió sola: un toque que ya venía en camino no la cierra sin que la veas (el mismo cuidado que en los diálogos).
+let novedadesSolaTs=0;
+document.addEventListener("click", e=>{ if(Date.now()-novedadesSolaTs<DIALOGO_GRACIA_MS && e.target && e.target.closest && e.target.closest("#modal-novedades")){ e.stopPropagation(); e.preventDefault(); } }, true);

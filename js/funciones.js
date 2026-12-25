@@ -21,6 +21,7 @@ const FUNCIONES=[
   {id:"recuperable", grupo:"Cargar", ico:"🤝", titulo:"Gastos compartidos", desc:"«Monto recuperable» al cargar un gasto: lo que te devuelven después.", def:()=>true},
   {id:"simulador", grupo:"Cargar", ico:"🧮", titulo:"Simulador de cuotas", desc:"«¿Me lo banco?» al cargar una compra en cuotas.", def:()=>true},
   {id:"cambio", grupo:"Cargar", ico:"⇄", titulo:"Cambio de moneda", desc:"El tipo «Cambio» en Cargar, para comprar o vender dólares.", def:()=>true},
+  {id:"etiquetas", grupo:"Movimientos", ico:"🏷️", titulo:"Etiquetas", desc:"Cuánto sumó cada #etiqueta que escribís en las notas, en «Más».", def:()=>true},
   // Movimientos
   {id:"findemes", grupo:"Movimientos", ico:"🔮", titulo:"Fin de mes", desc:"La estimación de con cuánto terminás el mes.", def:()=>true},
   {id:"presupuestos", grupo:"Movimientos", ico:"📊", titulo:"Presupuestos", desc:"Topes por categoría: el resumen en Gastos y su bloque en Configuración.", def:()=>true},
@@ -33,6 +34,7 @@ const FUNCIONES=[
   {id:"alertas", grupo:"Dashboard y Ahorros", ico:"💡", titulo:"«Para tener en cuenta»", desc:"Avisos del año completo que ya ves en Movimientos.", def:()=>false},
   {id:"metas", grupo:"Dashboard y Ahorros", ico:"🎯", titulo:"Metas de ahorro", desc:"Las metas arriba de Ahorros.", def:()=>true},
   // Avisos
+  {id:"avisorepetido", grupo:"Avisos", ico:"👯", titulo:"Aviso de posible repetido", desc:"Al guardar, pregunta si ya cargaste algo casi igual en esos días.", def:()=>true},
   {id:"repetidos", grupo:"Avisos", ico:"🔁", titulo:"Gastos que se repiten", desc:"Te ofrece pasar a frecuente lo que cargás todos los meses.", def:()=>true},
   {id:"aumentos", grupo:"Avisos", ico:"📈", titulo:"Avisos de aumentos", desc:"Gastos fijos que suelen actualizarse o que subieron.", def:()=>true},
   {id:"conciliar", grupo:"Avisos", ico:"⚖️", titulo:"Recordatorio de conciliar", desc:"Una vez por semana te recuerda contar tu plata real y compararla con la app. Es opcional: lo podés dejar para después.", def:()=>true},

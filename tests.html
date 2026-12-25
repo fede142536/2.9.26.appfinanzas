@@ -109,6 +109,9 @@
 <script src="js/repetir.js"></script>
 <script src="js/borrador.js"></script>
 <script src="js/otra-ventana.js"></script>
+<script src="js/aviso-repetido.js"></script>
+<script src="js/comparar-resumen.js"></script>
+<script src="js/etiquetas.js"></script>
 <script src="js/informe-periodo.js"></script>
 <script src="js/cierre-mes.js"></script>
 <script src="js/huella.js"></script>
@@ -12128,7 +12131,7 @@ grupo("Barra de navegación de abajo");
 test("la barra de abajo tiene Movimientos, Tarjetas, Cargar, Inversiones y Más, y Más lleva al resto", async ()=>{
   const html=await (await fetch("index.html")).text();
   igual([...html.matchAll(/class="tab[^"]*" data-tab="(\w+)"/g)].map(m=>m[1]).join(","), "mov,tc,cargar,inv,mas");
-  igual([...html.matchAll(/data-mas="(\w+)"/g)].map(m=>m[1]).join(","), "dash,patrimonio,ahorro,cierre,import,config,ayuda,novedades", "en Más está todo lo que antes tenía el menú ☰ (y la ayuda)");
+  igual([...html.matchAll(/data-mas="(\w+)"/g)].map(m=>m[1]).join(","), "dash,patrimonio,ahorro,cierre,etiquetas,import,config,ayuda,novedades", "en Más está todo lo que antes tenía el menú ☰ (y la ayuda)");
   cierto(/<body class="con-tabbar">/.test(html));
   const css=await (await fetch("styles.css")).text();
   cierto(css.includes("body.con-tabbar #fab-cargar,body.con-tabbar #hamburger-btn{display:none!important}"), "el botón flotante y el ☰ se esconden");
@@ -12834,7 +12837,7 @@ test("cada función se oculta y se vuelve a mostrar, y las avanzadas arrancan oc
     // cada función tiene algo marcado en la pantalla, y una regla de CSS que lo esconde
     const html=await (await fetch("index.html")).text(), css=await (await fetch("styles.css")).text(), ed=await (await fetch("js/editar-movimiento.js")).text();
     FUNCIONES.forEach(f=>{
-      if(!["aumentos","novedades","findemes"].includes(f.id)) cierto(html.includes(`data-funcion="${f.id}"`) || ed.includes(`data-funcion="${f.id}"`), "nada marcado para "+f.id);
+      if(!["aumentos","novedades","findemes","avisorepetido"].includes(f.id)) cierto(html.includes(`data-funcion="${f.id}"`) || ed.includes(`data-funcion="${f.id}"`), "nada marcado para "+f.id);
       cierto(css.includes(`.sin-f-${f.id} [data-funcion="${f.id}"]`), "falta la regla de CSS de "+f.id);
     });
   } finally { if(antes===null) localStorage.removeItem("ffunciones"); else localStorage.setItem("ffunciones",antes); aplicarFunciones(); fns.forEach((f,i)=>{ window[f]=orig[i]; }); }
@@ -12978,6 +12981,100 @@ test("borrador: el aviso dice qué es, cuánto y de qué", ()=>{
 test("borrador: es un dato sensible (se cifra con el PIN) y no viaja en la copia de seguridad", ()=>{
   cierto(ENC_KEYS.includes(BORRADOR_KEY));
 });
+
+grupo("Comparar con el resumen del banco");
+const HOY_CMP="2026-12-24", corto=l=>l.map(f=>[f.fecha.slice(5),f.desc,f.monto,f.columna[0],f.moneda,...(f.cuota?[f.cuota.n+"/"+f.cuota.de]:[])].join("|"));
+test("montos: formato argentino, americano, negativos de todas las formas y lo que no es un monto", ()=>{
+  [["1.234,56",1234.56],["$ 1.234,56",1234.56],["-1.234,56",-1234.56],["$ -500,00",-500],["-$500,00",-500],["(500,00)",-500],["500,00-",-500],["1,234.56",1234.56],["1.234",1234],["1234.5",1234.5],["12,5",12.5],["1.234.567",1234567],["USD 9,99",9.99],["−300,00",-300],
+   [45.5,45.5],["",null],["abc",null],["23/12",null],[null,null]].forEach(([a,b])=>igual(montoDeResumen(a), b, String(a)));
+});
+test("fechas: con y sin año, con el mes en letras, y sin año nunca queda en el futuro", ()=>{
+  [["23/12/2026 x","2026-12-23"],["23-12-26 x","2026-12-23"],["2026-12-23","2026-12-23"],["23/12 x","2026-12-23"],["30/12 x","2025-12-30"],["25-Nov-26 COTO","2026-11-25"],["5 de enero de 2026","2026-01-05"],["05 Ene COTO","2026-01-05"],["28/12 x","2026-12-28"]]
+    .forEach(([a,b])=>igual((fechaAlPrincipio(a,HOY_CMP)||{}).iso, b, a));
+  ["31/02/2026","15.300,00","1.234,56","hola 23/12","99/99"].forEach(a=>igual(fechaAlPrincipio(a,HOY_CMP), null, a)); igual(fechaDeCelda(46379,HOY_CMP), "2026-12-23");
+});
+test("planilla con preámbulo y columnas Débitos/Créditos/Saldo", ()=>{
+  const t=[["Banco X"],["Cuenta","123456"],[],["Fecha","Descripción","Origen","Débitos","Créditos","Saldo"],["23/12/2026","COMPRA DEBITO VERDULERIA","","4.500,00","","95.500,00"],["22/12/2026","TRANSFERENCIA RECIBIDA","","","100.000,00","100.000,00"],["","SALDO ANTERIOR","","","","0,00"]];
+  igual(corto(filasDeTabla(t,HOY_CMP)).join(" ; "), "12-23|Compra debito verduleria|4500|d|ARS ; 12-22|Transferencia recibida|100000|c|ARS");
+  igual(conSentido(filasDeTabla(t,HOY_CMP),false).map(f=>f.signo).join(), "-1,1");
+});
+test("planilla con un solo Importe con signo, número de serie de Excel y saldo", ()=>{
+  const t=[["Fecha","Concepto","Importe Pesos","Saldo Pesos"],[46379,"Pago Edenor",-20500.5,100],[46378,"Haberes",900000,20600.5]];
+  igual(corto(filasDeTabla(t,HOY_CMP)).join(" ; "), "12-23|Pago Edenor|-20500.5|i|ARS ; 12-22|Haberes|900000|i|ARS"); igual(conSentido(filasDeTabla(t,HOY_CMP),false).map(f=>f.signo+":"+f.monto).join(), "-1:20500.5,1:900000");
+});
+test("tarjeta: columnas en pesos y dólares, cuotas, devolución y renglones que no son compras", ()=>{
+  const t=[["FECHA","DESCRIPCIÓN","CUOTA","PESOS","DÓLARES"],["10/12/2026","TIENDA HOGAR","03/06","10.000,00",""],["11/12/2026","NETFLIX.COM","","","9,99"],["12/12/2026","DEVOLUCION TIENDA","","-2.000,00",""],["15/12/2026","SU PAGO EN PESOS","","-300.000,00",""],["","TOTAL A PAGAR","","8.000,00",""]];
+  igual(corto(filasDeTabla(t,HOY_CMP)).join(" ; "), "12-10|Tienda hogar|10000|i|ARS|3/6 ; 12-11|Netflix.com|9.99|i|USD ; 12-12|Devolucion tienda|-2000|i|ARS"); igual(conSentido(filasDeTabla(t,HOY_CMP),true).map(f=>f.signo).join(), "-1,-1,1");
+});
+test("tabla sin encabezado: reconoce fecha, descripción e importe", ()=>{
+  igual(corto(filasDeTabla([["23/12/2026","0012","Kiosco Luna","1.500,00"],["22/12/2026","0013","Farmacia Sol","8.200,50"]],HOY_CMP)).join(" ; "), "12-23|Kiosco Luna|1500|i|ARS ; 12-22|Farmacia Sol|8200.5|i|ARS"); igual(filasDeTabla([["hola"],["chau"]],HOY_CMP).length, 0); igual(filasDeTabla([],HOY_CMP).length, 0);
+});
+test("texto pegado: un renglón por compra, con cuotas, comprobantes y mes en letras", ()=>{
+  igual(corto(filasDeTexto("Resumen de cuenta\nVENCIMIENTO 05/01/27\n25-11-26 K MERPAGO*TIENDA 03/06 123456 45.000,33\n23/12 Supermercado Dia $ 15.300\n20-Dic-26 COTO SUC 101 005432 8.200,00\n21/12/26 SPOTIFY USD 3,49\n22/12/26 TOTAL CONSUMOS 99.999,00\n",HOY_CMP)).join(" ; "),
+    "11-25|Merpago tienda|45000.33|i|ARS|3/6 ; 12-23|Supermercado Dia|15300|i|ARS ; 12-20|Coto suc 101|8200|i|ARS ; 12-21|Spotify|3.49|i|USD");
+});
+test("no se descarta una compra porque el comercio se llame «Total»", ()=>{
+  igual(corto(filasDeTexto("20/12/26 TOTAL ENERGIES RUTA 2 30.000,00\n21/12/26 SUBTOTAL 5.000,00\n21/12/26 TOTAL A PAGAR 35.000,00\n22/12/26 SALDO ANTERIOR 1.000,00",HOY_CMP)).join(" ; "), "12-20|Total energies ruta 2|30000|i|ARS");
+});
+test("texto pegado desde la app del banco: nombre, fecha y monto en renglones distintos", ()=>{
+  igual(corto(filasDeTexto("Movimientos\nVerduleria Don Luis\n23/12/2026\n-$ 4.500,00\nMaria Perez\n22/12/2026\n$ 10.000,00\n24/12/2026\nPeaje\n$ -900,00",HOY_CMP)).join(" ; "), "12-23|Verduleria Don Luis|-4500|i|ARS ; 12-22|Maria Perez|10000|i|ARS ; 12-24|Peaje|-900|i|ARS");
+});
+test("texto con importe y saldo: el saldo dice si entró o salió, y nunca se toma como importe", ()=>{
+  const f=conSentido(filasDeTexto("01/12/26 HABERES 100.000,00 150.000,00\n02/12/26 LUZ 20.000,00 130.000,00\n03/12/26 GAS 5.000,00 125.000,00",HOY_CMP),false); igual(f.map(x=>x.monto).join(), "100000,20000,5000"); igual(f.map(x=>x.signo).join(), "0,-1,-1", "del primero no se sabe: falta el saldo anterior"); igual(tipoDeRenglon(f[0]), "Ingreso", "pero dice «haberes»");
+});
+const cand=(id,fecha,monto,o={})=>({id,tc:false,fecha,montos:[].concat(monto),moneda:"ARS",signo:-1,texto:"",titulo:"",cuenta:"B",propia:true,flexible:false,...o}), fil=(fecha,desc,monto,o={})=>({fecha,desc,monto,moneda:"ARS",signo:-1,cuota:null,...o}), R={desde:"2026-12-01",hasta:"2026-12-24"};
+test("comparar: lo que está, lo que falta, lo que tiene otro monto y lo que sobra", ()=>{
+  const r=compararFilas([fil("2026-12-05","Peaje",19675.31),fil("2026-12-19","Verduleria",4500),fil("2026-12-10","Farmacia Sol",8250),fil("2026-12-12","Super",300)], [cand(1,"2026-12-04",19675.31),cand(2,"2026-12-10",8200,{texto:"farmacia"}),cand(3,"2026-12-15",777),cand(4,"2026-12-11",300),cand(5,"2026-12-16",50,{propia:false})], R);
+  igual([r.coinciden.map(x=>x.c.id).join(),r.faltan.map(x=>x.f.desc).join(),r.distintos.map(x=>x.c.id).join(),r.sobran.map(c=>c.id).join()].join(" / "), "1,4 / Verduleria / 2 / 3");
+});
+test("comparar: dos compras iguales necesitan dos cargas; un ingreso no tapa un gasto; los dólares no se mezclan con pesos", ()=>{
+  igual(compararFilas([fil("2026-12-05","Peaje",900),fil("2026-12-07","Peaje",900)],[cand(1,"2026-12-05",900)],R).faltan.map(x=>x.f.fecha).join(), "2026-12-07");
+  igual(compararFilas([fil("2026-12-05","x",900)],[cand(1,"2026-12-05",900,{signo:1})],R).faltan.length, 1); igual(compararFilas([fil("2026-12-05","x",9,{moneda:"USD"})],[cand(1,"2026-12-05",9)],R).faltan.length, 1);
+  igual(compararFilas([fil("2026-12-05","x",900,{signo:0})],[cand(1,"2026-12-05",900,{signo:1})],R).coinciden.length, 1, "si el resumen no dice si entró o salió, vale cualquiera");
+});
+test("comparar: elige el del mismo día antes que el del día anterior, y una cuota vieja se reconoce por su cantidad de cuotas", ()=>{
+  igual(compararFilas([fil("2026-12-05","a",100),fil("2026-12-06","b",100)],[cand(1,"2026-12-06",100),cand(2,"2026-12-05",100)],R).coinciden.map(x=>x.c.id).join(), "2,1");
+  igual(compararFilas([fil("2026-12-02","tienda",10000,{cuota:{n:3,de:6}})],[cand(1,"2026-09-20",[10000,60000],{cuotas:6})],R).coinciden.length, 1);
+  igual(compararFilas([fil("2026-12-20","gimnasio",30000)],[cand(1,"2026-12-01",30000,{flexible:true})],R).coinciden.length, 1, "un gasto fijo se paga cualquier día del mes");
+});
+test("renglones que no son gasto ni ingreso: extracción, pago de tarjeta, inversión y plata propia", ()=>{
+  [["EXTRACCION CAJERO AUTOMATICO",-1,"efectivo"],["Retiro de efectivo",-1,"efectivo"],["Comision extraccion cajero",-1,null],["PAGO TARJETA VISA",-1,"tarjeta"],["Pago de tarjeta debito automatico",-1,"tarjeta"],["PAGO CON TARJETA DE DEBITO COTO",-1,null],["Pago Visa Debito Kiosco",-1,null],["Pago Edenor",-1,null],
+   ["SUSCRIPCION FIMA PREMIUM",-1,"inversion"],["Rescate fondo comun",1,"inversion"],["Suscripcion Netflix",-1,null],["Transferencia entre cuentas propias",1,"propia"],["TRANSF MISMO TITULAR",-1,"propia"],["Transferencia recibida",1,null],["Compra debito verduleria",-1,null]]
+    .forEach(([desc,signo,p])=>igual(pistaDeRenglon({desc,signo}), p, desc));
+});
+test("PDF: arma los renglones por posición y sabe qué columna es la de dólares", ()=>{
+  const it=(str,x,y,w=str.length*5)=>({str,transform:[1,0,0,1,x,y],width:w,height:8}), cols={};
+  igual(renglonesDePdf([it("PESOS",400,700),it("DÓLARES",500,700),it("9,99",515,680,20),it("10/12/26",20,680.5),it("NETFLIX",80,680),it("11/12/26",20,660),it("COTO",80,660),it("1.500,00",385,660,40)],cols).join(" ; "), "PESOS  DÓLARES ; 10/12/26  NETFLIX  USD 9,99 ; 11/12/26  COTO  1.500,00");
+});
+test("comparar: el archivo no se guarda ni sale del celular, y las librerías de PDF son las que dice LEEME.md", async ()=>{
+  const js=await (await fetch("js/comparar-resumen.js")).text(); cierto(!/localStorage|setSensitiveRaw|guardarPreferencia|fetch\(|XMLHttpRequest|sendBeacon/.test(js));
+  const leeme=await (await fetch("js/vendor/LEEME.md")).text();
+  for(const f of ["pdf.min.js","pdf.worker.min.js"]){ const h=[...new Uint8Array(await crypto.subtle.digest("SHA-256", await (await fetch("js/vendor/"+f)).arrayBuffer()))].map(b=>b.toString(16).padStart(2,"0")).join(""); cierto(leeme.includes(h), f+" no coincide con su huella"); }
+});
+
+grupo("¿Ya lo cargaste?");
+const gas=(id,fecha,importe,o={})=>({id,tipo:"Gasto",cat:"Auto",importe,moneda:"ARS",fecha,nota:"",...o});
+test("repetido: mismo monto en días cercanos; no si cambia el tipo, el monto, la fecha o la moneda", ()=>{
+  const l=[gas(1,"2026-12-05",19675.31,{nota:"peaje chascomus"})], n=(o,f="2026-12-07",m=19675.30)=>posiblesRepetidos(gas(99,f,m,o),l,99).length;
+  igual(n({}),1); igual(n({cat:"Viajes",nota:"Peaje vuelta"}),1,"otra categoría, misma palabra"); igual(n({cat:"Viajes"}),0); igual(n({},"2026-12-09"),0); igual(n({},"2026-12-07",18000),0); igual(n({tipo:"Ingreso"}),0); igual(n({moneda:"USD",importeOrig:19675.31}),0); igual(n({frecuente:true}),0);
+});
+test("repetido: lo que pagás seguido con el mismo monto no pregunta, salvo que lo hayas cargado recién", ()=>{
+  const ahora=1.8e12, l=[1,3,5,7,9].map(d=>gas(d,"2026-12-0"+d,900)); igual(posiblesRepetidos(gas(ahora,"2026-12-09",900),l,ahora).length, 0);
+  l.push(gas(ahora-60000,"2026-12-09",900)); igual(posiblesRepetidos(gas(ahora,"2026-12-09",900),l,ahora).length, 1);
+});
+test("repetido: tarjetas e inversiones", ()=>{
+  const tc=(id,o)=>({id,desc:"Heladera",tarjeta:"Visa",total:600000,cuotasTotal:6,moneda:"ARS",fecha:"2026-12-05",...o}); igual(posiblesRepetidos(tc(9,{fecha:"2026-12-06"}),[tc(1)],9).length,1); igual(posiblesRepetidos(tc(9,{tarjeta:"Amex",desc:"Zapatillas"}),[tc(1)],9).length,0);
+  const inv=(id,o)=>({id,tipo:"Inversion",ticker:"SPY",subcat:"CEDEAR Compra",importe:5000,importeUSD:0,fecha:"2026-12-05",...o}); igual(posiblesRepetidos(inv(9),[inv(1)],9).length,1); igual(posiblesRepetidos(inv(9,{subcat:"CEDEAR Venta"}),[inv(1)],9).length,0);
+});
+
+grupo("Etiquetas");
+test("etiquetas: suma categorías distintas, tarjetas enteras y fijos por mes; ahorrar o invertir no suma", ()=>{
+  const l=[gas(1,"2026-12-05",1000,{nota:"nafta #Vacaciones"}),gas(2,"2026-12-06",500,{cat:"Comida",nota:"#vacaciones cena",recuperable:200}),gas(3,"2026-12-07",9999,{nota:"#vacaciones",esAhorro:true}),gas(4,"2026-12-08",0,{moneda:"USD",importeOrig:20,nota:"#vacaciones"}),
+    gas(5,"2026-10-10",300,{nota:"seguro #auto",frecuente:true,mesInicio:"2026-10",cambios:[]}),{id:6,tipo:"Ingreso",cat:"Otros",importe:700,moneda:"ARS",fecha:"2026-12-09",nota:"#vacaciones me devolvieron"},gas(7,"2026-12-05",50,{nota:"sin etiqueta"})];
+  const t=[{id:8,desc:"Hotel #vacaciones",tarjeta:"Visa",cat:"Viajes",total:6000,cuotasTotal:3,mesInicio:"2027-01",moneda:"ARS",fecha:"2026-12-04"}], r=totalesPorEtiqueta(l,t,"2026-12"), v=r.find(x=>x.clave==="vacaciones"), a=r.find(x=>x.clave==="auto");
+  igual([v.ars,v.usd,v.entroArs,v.devuelven,v.items.length,v.desde,v.hasta].join(), "7500,20,700,200,6,2026-12-04,2026-12-09"); igual(v.cats.map(c=>c.cat+c.ars).join(), "Viajes6000,Auto1000,Comida500"); igual(a.ars+"/"+a.items.length, "900/3"); igual(r.length,2);
+});
+test("etiquetas: con o sin tilde es la misma", ()=>{ const r=totalesPorEtiqueta([gas(1,"2026-12-05",10,{nota:"#Córdoba"}),gas(2,"2026-12-05",5,{nota:"#cordoba"})],[],"2026-12"); igual(r.length+":"+r[0].ars, "1:15"); });
 
 grupo("Aislamiento de los tests");
 

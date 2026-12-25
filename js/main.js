@@ -107,6 +107,19 @@ function quitarSplash(){
 // ingresado (y, si el cifrado está activo, los datos ya quedaron descifrados en memoria).
 // Los datos sensibles NO se cargan a memoria (loadSensitiveIntoMemory) hasta ese momento:
 // antes del PIN no hay nada de movs/tcs/etc. cargado, ni init()/renderMovs() corren todavía.
+// Los avisos que la app muestra SOLA al abrir (copia de seguridad, vencimientos, novedades) no interrumpen: si estás cargando algo, escribiendo o tocando la
+// pantalla, esperan. Antes salían a los pocos segundos pase lo que pase y se quedaban con el toque de «Guardar». Si no hay un hueco, quedan para la próxima vez.
+const TRANQUILO_MS=2500;
+function momentoTranquilo(){
+  const cargar=document.getElementById("page-cargar"), a=document.activeElement;
+  if((cargar && cargar.classList.contains("active")) || hayCargaSinGuardar()) return false;
+  if(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.offsetParent!==null) return false;
+  return !tocoLaApp || Date.now()-ultimaActividadPin>=TRANQUILO_MS;
+}
+function enMomentoTranquilo(fn, intento){
+  if(momentoTranquilo()) return fn();
+  if((intento||0)<40) setTimeout(()=>enMomentoTranquilo(fn, (intento||0)+1), 3000);   // dos minutos
+}
 async function bootApp(){
   await checkLock();
   loadSensitiveIntoMemory();
@@ -130,12 +143,12 @@ async function bootApp(){
   atajoAlArrancar();   // si abriste la app desde un atajo del ícono (Cargar gasto, Cerrar el mes…), te lleva ahí
   // Con delay: que el usuario vea primero sus datos, no un diálogo tapando la pantalla
   // apenas abre la app. avisarSiFaltaBackup() decide adentro si corresponde mostrar algo.
-  setTimeout(avisarSiFaltaBackup, 1300);
+  setTimeout(()=>enMomentoTranquilo(avisarSiFaltaBackup), 1300);
   // La copia automática del día va después, para no competir con el primer render.
-  setTimeout(()=>{ if((typeof funcionActiva!=="function" || funcionActiva("vencimientos"))) avisarVencidosSinPagar(); }, 2000);   // vencimientos que pasaron sin marcarse como pagados (una vez por día)
+  setTimeout(()=>{ if((typeof funcionActiva!=="function" || funcionActiva("vencimientos"))) enMomentoTranquilo(avisarVencidosSinPagar); }, 2000);   // vencimientos que pasaron sin marcarse como pagados (una vez por día)
   setTimeout(copiaAutomaticaSiToca, 2500);
   setTimeout(programarSyncCalendario, 3500);   // si hay un permiso vigente de Google, se ponen al día los vencimientos
-  setTimeout(()=>{ if((typeof funcionActiva!=="function" || funcionActiva("novedades"))) avisarNovedades(0); }, 4200);   // qué hay de nuevo en esta versión (después de los otros avisos, sin taparlos)
+  setTimeout(()=>{ if((typeof funcionActiva!=="function" || funcionActiva("novedades"))) enMomentoTranquilo(()=>avisarNovedades(0)); }, 4200);   // qué hay de nuevo en esta versión (después de los otros avisos, sin taparlos)
   setTimeout(()=>{ if(typeof actualizarInflacionSola==="function") actualizarInflacionSola().catch(()=>{}); }, 6000);   // la serie de inflación, si le falta el mes pasado
 }
 bootApp();

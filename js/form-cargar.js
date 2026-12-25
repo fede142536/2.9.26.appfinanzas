@@ -718,7 +718,7 @@ async function guardar(){
   try{
     await guardarSinFreno();
   } finally {
-    if(movs.length+tcs.length>antes) guardadoTs=Date.now();
+    if(movs.length+tcs.length>antes){ guardadoTs=Date.now(); repitiendoId=null; volverAComparar(); }
     guardando=false;
     if(btn) btn.disabled=false;
     if(typeof guardarBorradorYa==="function") guardarBorradorYa();   // guardado: ya no queda nada pendiente
@@ -743,7 +743,7 @@ async function guardarSinFreno(){
       mesInicio=document.getElementById("tc-mes-inicio").value;
       if(!mesInicio){showToast("Indicá en qué mes cae la 1ª cuota");return;}
     }
-    tcs.unshift({
+    const compra={
       id:Date.now(),
       desc,
       tarjeta:document.getElementById("tc-tarjeta").value,
@@ -760,7 +760,9 @@ async function guardarSinFreno(){
           ? {diaVto:diaValido(document.getElementById("tc-frec-dia").value)} : {}),   // opcional: para el aviso de vencimientos
       fecha:document.getElementById("tc-fecha").value,
       nota:document.getElementById("tc-nota").value.trim()
-    });
+    };
+    if(!await confirmarSiEsRepetido(compra)) return;
+    tcs.unshift(compra);
     save();vibrar([15,50,15]);showToast("Tarjeta guardada ✓");
     resetForm("Tarjeta");
     return;
@@ -788,6 +790,7 @@ async function guardarSinFreno(){
       mep: document.getElementById("inv-mep").checked===true};
     if(document.getElementById("inv-sin-plata")?.checked===true) invMov.soloPosicion=true;   // no mueve plata de tu bolsillo (ver soloPosicion en resultado-inversiones.js)
     if(cantidadInv>0 && cantidadInv<1e13) invMov.cantidad=Math.round(cantidadInv*1e6)/1e6;   // opcional: alimenta Cartera (nominales, precio promedio)
+    if(!await confirmarSiEsRepetido(invMov)) return;
     movs.unshift(invMov);
     let retiroVenta=null;
     if(fondoRetiro){ retiroVenta=crearRetiroPorVenta(invMov, fondoRetiro, invId+1, montoRetiroDeVenta(invMov, movs)); movs.unshift(retiroVenta); }
@@ -851,6 +854,7 @@ async function guardarSinFreno(){
     fondoDeIngreso=fondoElegidoEnIngreso();
     if(!fondoDeIngreso){ showToast("Elegí de qué fondo salió"); return; }
   }
+  if(!await confirmarSiEsRepetido(mov)) return;
   movs.unshift(mov);
   if(fondoDeIngreso){ let idR=mov.id+1; while(movs.some(x=>x.id===idR)) idR++; movs.unshift(crearRetiroPorIngreso(mov, fondoDeIngreso, idR)); }
   save();

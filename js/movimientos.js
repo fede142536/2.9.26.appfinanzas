@@ -75,6 +75,7 @@ function irDesdeMas(destino){
   cerrarMas();
   if(destino==="cierre"){ if(typeof abrirCierreMes==="function") abrirCierreMes(); return; }
   if(destino==="patrimonio"){ if(typeof abrirPatrimonio==="function") abrirPatrimonio(); return; }
+  if(destino==="etiquetas"){ abrirEtiquetas(); return; }
   if(destino==="ayuda"){ if(typeof abrirManual==="function") abrirManual(); return; }
   if(destino==="novedades"){ if(typeof verTodasLasNovedades==="function") verTodasLasNovedades(); return; }
   irATab(destino);
@@ -123,6 +124,7 @@ function showPage(id,btn){
   // si se hace primero el navegador recorta la posición al alto viejo (más corto) y quedás
   // más arriba de donde estabas.
   window.scrollTo(0, PAGINAS_SIEMPRE_ARRIBA.includes(id) ? 0 : (scrollPorPagina[id]||0));
+  if(id!=="cargar" && typeof compVolver!=="undefined"){ compVolver=false; repitiendoId=null; }   // te fuiste sin guardar: ya no se vuelve a la comparación
   if(typeof guardarBorradorYa==="function") guardarBorradorYa();   // si dejaste algo a medio cargar, se guarda como borrador y se avisa en Movimientos
   if(typeof fabCargarMostrar==="function") fabCargarMostrar();   // el botón del perro vuelve a verse al cambiar de pantalla
 }

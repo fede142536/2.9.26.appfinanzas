@@ -14,7 +14,7 @@
      que este valor siempre llega fresco y sirve para detectar que el resto de los archivos
      —que se sirven primero desde caché— quedaron viejos.
      ⚠️ SUBIR JUNTO CON CACHE_VERSION en sw.js. Hay un test que lo verifica. -->
-<meta name="enola-version" content="enola-v308">
+<meta name="enola-version" content="enola-v309">
 <!-- PWA meta tags -->
 <link rel="manifest" href="manifest.json">
 <!-- Color de la barra del sistema = color de fondo de la app (claro #f7f6f2 / oscuro #000). Los dos primeros siguen al sistema; applyTheme() (config-ui.js)
@@ -39,9 +39,9 @@
 <!-- Chart.js y SheetJS viven en js/vendor (versiones fijas, ver js/vendor/LEEME.md): la app no baja código de ningún CDN.
      defer es IMPORTANTE, no cosmético: el HTML se parsea sin esperar estos archivos, así la pantalla nunca queda en blanco por una carga lenta
      (los gráficos y el Excel se protegen solos si todavía no están; ver renderChartMensualBI y handleXlsx). -->
-<script defer src="js/vendor/xlsx.full.min.js?v=308"></script>
-<script defer src="js/vendor/chart.umd.js?v=308"></script>
-<link rel="stylesheet" href="styles.css?v=308">
+<script defer src="js/vendor/xlsx.full.min.js?v=309"></script>
+<script defer src="js/vendor/chart.umd.js?v=309"></script>
+<link rel="stylesheet" href="styles.css?v=309">
 </head>
 <body class="con-tabbar">
 <!-- Pantalla de arranque [AAA navegacion]: hasta que el script de la app dibuja Movimientos (main.js la retira), la
@@ -261,6 +261,20 @@
     <div class="modal-handle"></div>
     <div class="modal-title" id="concil-title">Conciliar con tu plata real</div>
     <div id="concil-body"></div>
+  </div>
+</div>
+<div class="modal-overlay" id="modal-comparar" onclick="if(event.target===this)cerrarComparar()">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="comparar-title">
+    <div class="modal-handle"></div>
+    <div class="modal-title" id="comparar-title">Comparar con el resumen</div>
+    <div id="comp-body"></div>
+  </div>
+</div>
+<div class="modal-overlay" id="modal-etiquetas" onclick="if(event.target===this)cerrarEtiquetas()">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="etiquetas-title">
+    <div class="modal-handle"></div>
+    <div class="modal-title" id="etiquetas-title">Etiquetas</div>
+    <div id="etiquetas-body"></div>
   </div>
 </div>
 <div class="modal-overlay" id="modal-balpers" onclick="if(event.target===this)cerrarBalancePers()">
@@ -1158,7 +1172,8 @@
   <div class="tc-timeline" id="tc-timeline"></div>
   <div id="tc-balance"></div>
   <div id="tc-pendientes"></div>
-  <div style="padding:0 16px 16px"><button type="button" class="btn-sm" style="width:100%" onclick="abrirCuotasFin()">📉 Cuotas que terminan</button></div>
+  <div style="padding:0 16px 16px"><button type="button" class="btn-sm" style="width:100%" onclick="abrirCuotasFin()">📉 Cuotas que terminan</button>
+    <button type="button" class="btn-sm" style="width:100%;margin-top:8px" onclick="abrirComparar('t:'+(getTarjetas()[0]||''))">🧾 Comparar con el resumen</button></div>
 </div>
 
 <!-- ═══════════════════════════════════════════════════════════ -->
@@ -1450,6 +1465,11 @@
       <div class="imp-zona-sub">.xlsx · .xls · .csv</div>
     </label>
     <div id="xlsx-status" role="status" aria-live="polite"></div>
+  </div>
+  <div class="card">
+    <div class="card-title">🧾 Comparar con el resumen del banco</div>
+    <p class="txt-md txt-muted imp-intro">Elegí el resumen de una cuenta o una tarjeta (Excel, CSV o PDF) y te muestra qué te falta cargar. No importa nada solo.</p>
+    <button type="button" class="btn-sm" style="width:100%" onclick="abrirComparar()">Comparar</button>
   </div>
   <div class="card">
     <div class="card-title">📥 Restaurar backup JSON</div>
@@ -1778,6 +1798,7 @@
       <button type="button" class="mas-item" data-mas="patrimonio" onclick="irDesdeMas('patrimonio')"><span aria-hidden="true">💎</span>Tu patrimonio</button>
       <button type="button" class="mas-item" data-mas="ahorro" onclick="irDesdeMas('ahorro')"><span aria-hidden="true">🏦</span>Ahorros</button>
       <button type="button" class="mas-item" data-mas="cierre" data-funcion="cierre" onclick="irDesdeMas('cierre')"><span aria-hidden="true">🗓️</span>Cerrar el mes</button>
+      <button type="button" class="mas-item" data-mas="etiquetas" data-funcion="etiquetas" onclick="irDesdeMas('etiquetas')"><span aria-hidden="true">🏷️</span>Etiquetas</button>
       <button type="button" class="mas-item" data-mas="import" onclick="irDesdeMas('import')"><span aria-hidden="true">📥</span>Importar</button>
       <button type="button" class="mas-item" data-mas="config" onclick="irDesdeMas('config')"><span aria-hidden="true">⚙️</span>Configuración</button>
       <button type="button" class="mas-item" data-mas="ayuda" onclick="irDesdeMas('ayuda')"><span aria-hidden="true">📖</span>Ayuda y manual</button>
@@ -1787,61 +1808,64 @@
 </div>
 <button id="fab-cargar" onclick="abrirCarga()" aria-label="Cargar nuevo movimiento"></button>
 
-<script src="js/estado-categorias.js?v=308"></script>
-<script src="js/resultado-inversiones.js?v=308"></script>
-<script src="js/render-comun.js?v=308"></script>
-<script src="js/form-cargar.js?v=308"></script>
-<script src="js/movimientos.js?v=308"></script>
-<script src="js/editar-movimiento.js?v=308"></script>
-<script src="js/tarjetas-inversiones.js?v=308"></script>
-<script src="js/analisis.js?v=308"></script>
-<script src="js/reglas.js?v=308"></script>
-<script src="js/repetidos.js?v=308"></script>
-<script src="js/mep-pendiente.js?v=308"></script>
-<script src="js/conciliar-mes.js?v=308"></script>
-<script src="js/respaldo-visible.js?v=308"></script>
-<script src="js/migrar-tarjetas-banco.js?v=308"></script>
-<script src="js/cuotas-que-terminan.js?v=308"></script>
-<script src="js/recordar-conciliar.js?v=308"></script>
-<script src="js/efectivo.js?v=308"></script>
-<script src="js/patrimonio-evolucion.js?v=308"></script>
-<script src="js/fin-de-mes.js?v=308"></script>
-<script src="js/patrimonio.js?v=308"></script>
-<script src="js/cambio-moneda.js?v=308"></script>
-<script src="js/traspasos.js?v=308"></script>
-<script src="js/dashboard.js?v=308"></script>
-<script src="js/inflacion.js?v=308"></script>
-<script src="js/ahorros.js?v=308"></script>
-<script src="js/conciliacion.js?v=308"></script>
-<script src="js/papelera.js?v=308"></script>
-<script src="js/carga-rapida.js?v=308"></script>
-<script src="js/atajos.js?v=308"></script>
-<script src="js/aumentos.js?v=308"></script>
-<script src="js/retiro-por-venta.js?v=308"></script>
-<script src="js/selector-mes.js?v=308"></script>
-<script src="js/decimales.js?v=308"></script>
-<script src="js/recuperable.js?v=308"></script>
-<script src="js/resumen-anual.js?v=308"></script>
-<script src="js/repetir.js?v=308"></script>
-<script src="js/borrador.js?v=308"></script>
-<script src="js/otra-ventana.js?v=308"></script>
-<script src="js/informe-periodo.js?v=308"></script>
-<script src="js/cierre-mes.js?v=308"></script>
-<script src="js/huella.js?v=308"></script>
-<script src="js/cuentas-sugeridas.js?v=308"></script>
-<script src="js/graficos-interactivos.js?v=308"></script>
-<script src="js/importar-exportar.js?v=308"></script>
-<script src="js/cuentas-tarjetas-categorias.js?v=308"></script>
-<script src="js/config-ui.js?v=308"></script>
-<script src="js/calendario-google.js?v=308"></script>
-<script src="js/backup-drive.js?v=308"></script>
-<script src="js/presupuestos.js?v=308"></script>
-<script src="js/seguridad-pin.js?v=308"></script>
-<script src="js/novedades.js?v=308"></script>
-<script src="js/manual.js?v=308"></script>
-<script src="js/balance-personalizado.js?v=308"></script>
-<script src="js/funciones.js?v=308"></script>
-<script src="js/main.js?v=308"></script>
+<script src="js/estado-categorias.js?v=309"></script>
+<script src="js/resultado-inversiones.js?v=309"></script>
+<script src="js/render-comun.js?v=309"></script>
+<script src="js/form-cargar.js?v=309"></script>
+<script src="js/movimientos.js?v=309"></script>
+<script src="js/editar-movimiento.js?v=309"></script>
+<script src="js/tarjetas-inversiones.js?v=309"></script>
+<script src="js/analisis.js?v=309"></script>
+<script src="js/reglas.js?v=309"></script>
+<script src="js/repetidos.js?v=309"></script>
+<script src="js/mep-pendiente.js?v=309"></script>
+<script src="js/conciliar-mes.js?v=309"></script>
+<script src="js/respaldo-visible.js?v=309"></script>
+<script src="js/migrar-tarjetas-banco.js?v=309"></script>
+<script src="js/cuotas-que-terminan.js?v=309"></script>
+<script src="js/recordar-conciliar.js?v=309"></script>
+<script src="js/efectivo.js?v=309"></script>
+<script src="js/patrimonio-evolucion.js?v=309"></script>
+<script src="js/fin-de-mes.js?v=309"></script>
+<script src="js/patrimonio.js?v=309"></script>
+<script src="js/cambio-moneda.js?v=309"></script>
+<script src="js/traspasos.js?v=309"></script>
+<script src="js/dashboard.js?v=309"></script>
+<script src="js/inflacion.js?v=309"></script>
+<script src="js/ahorros.js?v=309"></script>
+<script src="js/conciliacion.js?v=309"></script>
+<script src="js/papelera.js?v=309"></script>
+<script src="js/carga-rapida.js?v=309"></script>
+<script src="js/atajos.js?v=309"></script>
+<script src="js/aumentos.js?v=309"></script>
+<script src="js/retiro-por-venta.js?v=309"></script>
+<script src="js/selector-mes.js?v=309"></script>
+<script src="js/decimales.js?v=309"></script>
+<script src="js/recuperable.js?v=309"></script>
+<script src="js/resumen-anual.js?v=309"></script>
+<script src="js/repetir.js?v=309"></script>
+<script src="js/borrador.js?v=309"></script>
+<script src="js/otra-ventana.js?v=309"></script>
+<script src="js/aviso-repetido.js?v=309"></script>
+<script src="js/comparar-resumen.js?v=309"></script>
+<script src="js/etiquetas.js?v=309"></script>
+<script src="js/informe-periodo.js?v=309"></script>
+<script src="js/cierre-mes.js?v=309"></script>
+<script src="js/huella.js?v=309"></script>
+<script src="js/cuentas-sugeridas.js?v=309"></script>
+<script src="js/graficos-interactivos.js?v=309"></script>
+<script src="js/importar-exportar.js?v=309"></script>
+<script src="js/cuentas-tarjetas-categorias.js?v=309"></script>
+<script src="js/config-ui.js?v=309"></script>
+<script src="js/calendario-google.js?v=309"></script>
+<script src="js/backup-drive.js?v=309"></script>
+<script src="js/presupuestos.js?v=309"></script>
+<script src="js/seguridad-pin.js?v=309"></script>
+<script src="js/novedades.js?v=309"></script>
+<script src="js/manual.js?v=309"></script>
+<script src="js/balance-personalizado.js?v=309"></script>
+<script src="js/funciones.js?v=309"></script>
+<script src="js/main.js?v=309"></script>
 
 <script>
 // ═══════════════════════════════════════════
