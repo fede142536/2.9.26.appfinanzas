@@ -411,12 +411,15 @@ function aplicarCargaRapida(r){
 function cargaRapida(dictado){
   const inp=document.getElementById("carga-rapida"), res=document.getElementById("carga-rapida-res");
   if(!inp) return null;
+  // Segundo toque en «Cargar»: la frase ya se entendió y el campo quedó vacío. Decir «Escribí algo» tapaba el «Revisá y tocá Guardar» y parecía que ya estaba.
+  if(!dictado && !inp.value.trim() && res && res.style.display!=="none" && res.dataset.ok==="1" && !formularioVacio()) return null;
   const texto=typeof dictado==="string" && dictado ? normalizarDictado(dictado) : inp.value;
   const r=interpretarCargaRapida(texto, contextoCargaRapida());
   let advertencia=false;
   const oido=typeof dictado==="string" && dictado ? `🎤 Escuché: “${escapeHtml(dictado)}”.<br>` : "";
   if(res){
     res.style.display="block";
+    res.dataset.ok=r.ok ? "1" : "";
     res.innerHTML=oido+(r.ok ? `✓ Entendí: <strong>${r.entendido.map(escapeHtml).join(" · ")}</strong>${r.nota?` · “${escapeHtml(r.nota)}”`:""}. Revisá y tocá <strong>Guardar</strong>.` : escapeHtml(r.motivo));
     res.style.color=r.ok ? "var(--save)" : "var(--danger)";
   }

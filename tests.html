@@ -107,6 +107,8 @@
 <script src="js/recuperable.js"></script>
 <script src="js/resumen-anual.js"></script>
 <script src="js/repetir.js"></script>
+<script src="js/borrador.js"></script>
+<script src="js/otra-ventana.js"></script>
 <script src="js/informe-periodo.js"></script>
 <script src="js/cierre-mes.js"></script>
 <script src="js/huella.js"></script>
@@ -12947,6 +12949,34 @@ test("un bono comprado en pesos y vendido en dólares (MEP) no deja una pérdida
   // si compra y venta son en la misma moneda, sí se cierra
   const r2=calcularResultadoInv([op(1,"Bonos Compra",1000,0,10,"2026-05-19"), op(2,"Bonos Venta",900,0,10,"2026-05-20")]);
   igual(r2.gananciaPorMes["2026-05"].ars, -100);
+});
+
+grupo("Que un movimiento no se pueda perder");
+test("dos ventanas: altas de las dos, borrados que valen y la edición que gana", ()=>{
+  const x=(id,n)=>({id,n}), base=[x(1,"a"),x(2,"b"),x(3,"c"),x(4,"d")];
+  const mia=[x(9,"mía"),x(1,"a"),x(2,"b2"),x(4,"d")], ajena=[x(8,"ajena"),x(1,"a1"),x(2,"bX"),x(3,"c")];   // yo borré 3 y edité 2; la otra borró 4 y editó 1 y 2
+  igual(JSON.stringify(fusionarListas(base,mia,ajena)), JSON.stringify([x(8,"ajena"),x(9,"mía"),x(1,"a1"),x(2,"b2")]));
+  igual(JSON.stringify(fusionarListas([x(1,"a")],[],[x(1,"editado allá")])), JSON.stringify([x(1,"editado allá")]), "borrado acá pero editado allá: ante la duda, no se pierde");
+  igual(JSON.stringify(fusionarListas([x(1,"a")],[x(1,"editado acá")],[])), JSON.stringify([x(1,"editado acá")]));
+});
+test("dos ventanas: si nadie más escribió no cambia nada; lo que no toqué toma lo del disco; un dato ilegible no pisa lo mío", ()=>{
+  igual(fusionarCrudo("fmovs3","[]",'[{"id":1}]',"[]"), '[{"id":1}]'); igual(fusionarCrudo("fmovs3","[]",'[{"id":1}]',null), '[{"id":1}]', "una clave que falta no borra");
+  igual(fusionarCrudo("fcustom3","{}","{}",'{"a":1}'), '{"a":1}'); igual(fusionarCrudo("fcustom3","{}",'{"b":1}','{"a":1}'), '{"b":1}');
+  igual(fusionarCrudo("fmovs3","[]",'[{"id":1}]',"roto{"), '[{"id":1}]');
+});
+test("borrador: se lee si es reciente y válido; viejo, roto o de un tipo desconocido se ignora", ()=>{
+  const en=1e12, b={v:1,tipo:"Gasto",campos:{"inp-importe":"10"},en}, dia=86400000;
+  cierto(leerBorrador(JSON.stringify(b), en+6*dia)); igual(leerBorrador(JSON.stringify(b), en+8*dia), null);
+  ["","null","roto{","[]",'{"tipo":"Gasto"}',JSON.stringify({...b,tipo:"Otro"}),JSON.stringify({...b,en:"x"})].forEach(t=>igual(leerBorrador(t,en), null, t));
+});
+test("borrador: el aviso dice qué es, cuánto y de qué", ()=>{
+  igual(describirBorrador({tipo:"Gasto",campos:{"inp-importe":"4.500","inp-moneda":"ARS","inp-nota":"verdulería"}}), "un gasto de $4.500 · verdulería");
+  igual(describirBorrador({tipo:"Tarjeta",campos:{"tc-total":"","tc-moneda":"ARS","tc-desc":"zapatillas"}}), "una compra con tarjeta · zapatillas");
+  igual(describirBorrador({tipo:"Cambio",campos:{"cambio-usd":"100","cambio-ars":"150.000"}}), "un cambio de moneda de US$ 100");
+  igual(describirBorrador({tipo:"",campos:{},rapida:"super 15000"}), "una carga rápida: «super 15000»");
+});
+test("borrador: es un dato sensible (se cifra con el PIN) y no viaja en la copia de seguridad", ()=>{
+  cierto(ENC_KEYS.includes(BORRADOR_KEY));
 });
 
 grupo("Aislamiento de los tests");

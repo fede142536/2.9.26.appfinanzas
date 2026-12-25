@@ -2,7 +2,7 @@
 
 Historial de cambios de la app, del más reciente al más viejo. Se genera solo desde el historial de git con `node scripts/generar-changelog.js`.
 
-**Versión actual: v306**
+**Versión actual: v307**
 
 ## Lo más importante, por etapas
 
@@ -22,6 +22,10 @@ Historial de cambios de la app, del más reciente al más viejo. Se genera solo 
 - Detector de aumentos en gastos fijos, ventas que salen de ahorros, decimales con coma en toda la app, selector de mes compacto, calendario privado y botón "Cobrar" para el monto recuperable.
 
 ---
+
+## 25 de diciembre de 2026
+
+- **v307** · Un solo balance en toda la app, FCI sin doble conteo y «Resto mes pasado» una sola vez
 
 ## 24 de diciembre de 2026
 

@@ -110,6 +110,7 @@ function quitarSplash(){
 async function bootApp(){
   await checkLock();
   loadSensitiveIntoMemory();
+  marcarVentanaAlDia();
   // Las inversiones de antes del campo `mep` que parecen MEP se marcan una vez (ver cambio-moneda.js).
   if(marcarMepHeredados(movs)) save();
   await repararDatosAlArrancar();
@@ -125,6 +126,7 @@ async function bootApp(){
   renderMovs();
   quitarSplash();
   checkOnboarding();
+  recuperarBorradorAlArrancar();   // lo que habías dejado sin guardar vuelve al formulario
   atajoAlArrancar();   // si abriste la app desde un atajo del ícono (Cargar gasto, Cerrar el mes…), te lleva ahí
   // Con delay: que el usuario vea primero sus datos, no un diálogo tapando la pantalla
   // apenas abre la app. avisarSiFaltaBackup() decide adentro si corresponde mostrar algo.
@@ -204,6 +206,28 @@ async function forzarActualizacionApp(){
   }
 }
 
+// La app se recarga sola para aplicar una versión nueva. Antes lo hacía en cualquier momento, aunque estuvieras cargando un gasto. Ahora espera a que no haya nada
+// a medio hacer: ni una carga sin guardar, ni una ventana abierta, ni el cursor en un campo; y si estás usando la app, a que la sueltes unos segundos.
+const RECARGA_QUIETO_MS=5000;
+let tocoLaApp=false, recargaPedida=false;
+document.addEventListener("pointerdown", ()=>{ tocoLaApp=true; }, {capture:true, passive:true});
+function sePuedeRecargar(){
+  if(typeof guardando!=="undefined" && guardando) return false;
+  if(typeof vozEscuchando!=="undefined" && vozEscuchando) return false;
+  if(hayCargaSinGuardar() || document.querySelector(".modal-overlay.open")) return false;
+  const a=document.activeElement;
+  if(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && !a.closest("#lock-screen") && a.id!=="inp-importe") return false;   // tras guardar, el cursor vuelve solo al importe vacío
+  return !tocoLaApp || document.visibilityState==="hidden" || Date.now()-ultimaActividadPin>=RECARGA_QUIETO_MS;
+}
+function recargarPorVersionNueva(){
+  if(recargaPedida) return; recargaPedida=true;
+  (async function intentar(){
+    if(!sePuedeRecargar()){ setTimeout(intentar, 1500); return; }
+    if(encSaveTimer){ clearTimeout(encSaveTimer); await persistEncBlobNow(); }   // con PIN, lo último guardado se escribe con un instante de demora
+    recargarApp();
+  })();
+}
+
 // ═══════════════════════════════════════════
 // SERVICE WORKER (PWA)
 // ═══════════════════════════════════════════
@@ -224,19 +248,19 @@ if ("serviceWorker" in navigator) {
           if(!nuevoSW) return;
           nuevoSW.addEventListener("statechange", () => {
             if(nuevoSW.state==="installed" && navigator.serviceWorker.controller){
-              // Hay una versión nueva activa: recargar para aplicarla
-              window.location.reload();
+              recargarPorVersionNueva();   // hay una versión nueva activa: recargar para aplicarla
             }
           });
         });
       })
       .catch(err => console.warn("Error al registrar service worker:", err));
     // Si el controller cambia (nueva versión tomó control), recargar una sola vez
-    let yaRecargo=false;
+    let yaRecargo=false, primeraVez=!navigator.serviceWorker.controller;   // recién instalada: lo que se ve ya es la última versión, no hay nada que aplicar
     navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if(primeraVez){ primeraVez=false; return; }
       if(yaRecargo) return;
       yaRecargo=true;
-      window.location.reload();
+      recargarPorVersionNueva();
     });
   });
   // Pedir storage persistente para que Android no borre los datos

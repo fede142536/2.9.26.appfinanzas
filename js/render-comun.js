@@ -62,6 +62,7 @@ function save(){
   // invalida acá, un alta, una edición o un borrado siguen viéndose con el cálculo viejo.
   if(typeof invalidarResultadoInv==="function") invalidarResultadoInv();
   if(!ultimoGuardadoOk) ultimoGuardadoOk = fotoEnDisco();
+  if(typeof sumarOtraVentana==="function") sumarOtraVentana();   // si la app está abierta dos veces, no pisar lo que cargó la otra
   const nuevo={};
   Object.entries(CLAVES_GUARDADO).forEach(([k,def])=>{ nuevo[k]=def.valor(); });
 
