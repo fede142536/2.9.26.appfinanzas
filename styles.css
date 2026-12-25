@@ -2348,3 +2348,19 @@ button.tag-chip::after{content:"";position:absolute;inset:-9px -3px}   /* la zon
 /* Beneficio de la tarjeta: resta del resumen */
 .es-beneficio #tc-frecuente-opt,.es-beneficio .sim-box{display:none}
 .tc-row-monto.benef,.tx-amount.benef{color:var(--success)}
+/* Datos del resumen de la tarjeta: fechas, total e impuestos */
+.comp-banco{margin:0 0 12px;padding:12px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface)}
+.comp-banco-t{display:flex;align-items:center;gap:10px;font-weight:700}
+.comp-banco-t .form-input{flex:1;min-width:0;height:44px}
+.comp-banco-f{margin-top:8px;font-size:var(--fs-sm);color:var(--muted)}
+.comp-banco-c{margin-top:10px;padding-top:8px;border-top:1px solid var(--border)}
+.comp-banco-l{display:flex;justify-content:space-between;gap:10px;padding:3px 0;font-size:var(--fs-base)}
+.comp-banco-l.fuerte{font-weight:700}
+.comp-banco-l .num{white-space:nowrap}
+.comp-banco-r{margin-top:6px;font-weight:700;color:var(--warning)}
+.comp-banco-r.ok,.comp-banco-g{color:var(--success);font-weight:700}
+.comp-banco-r small{display:block;margin-top:2px;font-size:var(--fs-sm);font-weight:400;color:var(--muted)}
+.comp-banco-g{margin-top:10px;font-size:var(--fs-sm)}
+.comp-guardar{margin-top:12px}
+.comp-nota{margin:6px 2px 0}
+.comp-aviso{margin:0 0 12px;padding:10px 12px;border-radius:var(--radius-sm);background:var(--warning-light);color:var(--text);font-size:var(--fs-sm)}

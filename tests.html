@@ -111,6 +111,7 @@
 <script src="js/otra-ventana.js"></script>
 <script src="js/aviso-repetido.js"></script>
 <script src="js/comparar-resumen.js"></script>
+<script src="js/datos-resumen.js"></script>
 <script src="js/etiquetas.js"></script>
 <script src="js/informe-periodo.js"></script>
 <script src="js/cierre-mes.js"></script>
@@ -4331,7 +4332,7 @@ test("el backup incluye TODOS los datos del usuario", ()=>{
 });
 
 test("ENC_KEYS cubre todas las claves sensibles conocidas", ()=>{
-  for(const k of ["fmovs3","ftcs3","fcustom3","fmetas","fimphist3","fcuentas","ftarjetas","fpresup","fcatorder","ficons","fpapelera","fvalfondos","fprecios","fsplits","fsaldoscta","freglas"]){
+  for(const k of ["fmovs3","ftcs3","fcustom3","fmetas","fimphist3","fcuentas","ftarjetas","fpresup","fcatorder","ficons","fpapelera","fvalfondos","fprecios","fsplits","fsaldoscta","freglas","fresbanco"]){
     cierto(ENC_KEYS.includes(k), `ENC_KEYS no incluye "${k}": esos datos quedarían sin cifrar`);
   }
 });
@@ -13107,6 +13108,86 @@ test("resumen de tarjeta: distingue un beneficio de tu propio pago", ()=>{
 test("resumen de tarjeta con las compras en negativo: se lee al revés; si no, no se toca", ()=>{
   const f=(desc,monto)=>({fecha:"2026-12-01",desc,monto,columna:"importe",moneda:"ARS",cuota:null}), s=l=>conSentido(l,true).map(x=>x.signo).join();
   igual(s([f("Coto",-100),f("Dia",-200),f("Bonif Coto",20)]), "-1,-1,1"); igual(s([f("Coto",100),f("Bonif Coto",-20),f("Bonif Dia",-30)]), "-1,1,1"); igual(s([f("Coto",100),f("Pago en pesos",-900),f("Pago en dolares",-9)]), "-1,1,1");
+});
+
+grupo("Datos del resumen de la tarjeta");
+const HOY_RES="2026-12-25";
+const RES_VISA=`BANCO DE PRUEBA
+CIERRE ANTERIOR  VENCIMIENTO ANTERIOR  PROXIMO CIERRE  PROXIMO VENCIMIENTO
+26 Nov 26  07 Dic 26  28 Ene 27  08 Feb 27
+CIERRE ACTUAL  VENCIMIENTO ACTUAL  SALDO ACTUAL $  SALDO ACTUAL U$S  PAGO MINIMO $
+24 Dic 26  05 Ene 27  $ 48.480,50  U$S 9,99  $ 5.000,00
+LIMITE DE COMPRA $ 900.000,00
+SALDO ANTERIOR  90.000,00
+07.12.26  SU PAGO EN PESOS  90.000,00-
+28.11.26  SUPERMERCADO COTO  40.000,00
+10.12.26  FARMACIA SOL  3.000,00
+12.12.26  NETFLIX.COM  USD 9,99
+24.12.26  IMPUESTO DE SELLOS  530,50
+24.12.26  DB.RG 5617  30% ( 16500,00 )  4.950,00
+Comisión por renovación anual: $ 45.000,00 más IVA`;
+const RES_SIN_FECHA=`Total en pesos  Total en dólares  Cierre  Vencimiento  Pago mínimo
+$ 12.330,00  U$S 0,00  24/12/26  05/01/27  $ 1.000,00
+Consumos del mes
+10/12/26  004512  KIOSCO  $ 10.000,00
+Impuesto de sellos  $ 1.000,00
+IIBB percepción CABA 2,00%( 16500,00)  $ 330,00
+IVA RG 4240 21%  $ 1.000,00
+Cuotas a vencer
+Junio/26  $ 5.000,00`;
+const conResumen=(texto,l,fn)=>{ const a=comp, r=window.renderComparar, b=resumenesBanco; try{ return conTarjetas(l, ()=>{ window.renderComparar=()=>{}; resumenesBanco={}; comp=compNuevo("t:Visa"); compTomar(filasDeTexto(texto,HOY_RES),"x",texto); return fn(); }); } finally{ comp=a; window.renderComparar=r; resumenesBanco=b; } };
+test("impuestos de la tarjeta: se distinguen de una compra", ()=>{
+  ["IMPUESTO DE SELLOS","IMP. SELLOS","Impuesto a los sellos","IVA RG 4240","I.V.A. 21","IIBB PERCEP-CABA","DB.RG 5617","PERCEPCION AFIP RG 4815","INTERESES FINANCIACION","INT. PUNITORIOS","COMISION MANTENIMIENTO DE CUENTA","COM MANT CUENTA","CARGO RENOVACION ANUAL","RENOVACION ANUAL","Gastos administrativos","MANT. DE CUENTA"].forEach(d=>cierto(esCargoDeTarjeta(d), d));
+  ["ARBA IMPUESTO INMOBILIARIO","AFIP MONOTRIBUTO","COTO","PERCHAS Y MAS","SELLOS MARIA SRL COTO".slice(7),"DONWEB RENOVACION ANUAL HOSTING","SEGURO DEL AUTO","IVANA MODAS","Interestelar cine","RENTAS PATENTE"].forEach(d=>igual(esCargoDeTarjeta(d), false, d));
+});
+test("fechas y total: rótulos arriba y valores abajo (Visa)", ()=>{
+  const d=datosDeResumen(RES_VISA,HOY_RES);
+  igual([d.cierre,d.vto,d.total.ARS,d.total.USD,d.anterior.ARS,d.pagos.ARS,d.esTarjeta].join(), "2026-12-24,2027-01-05,48480.5,9.99,90000,90000,true");
+});
+test("fechas y total: otros formatos, y si no están no se inventan", ()=>{
+  const d=datosDeResumen(RES_SIN_FECHA,HOY_RES); igual([d.cierre,d.vto,d.total.ARS,d.total.USD].join(), "2026-12-24,2027-01-05,12330,0");
+  const e=t=>{ const x=datosDeResumen(t,HOY_RES); return [x.cierre,x.vto,x.total.ARS].join(); };
+  igual(e("Cierre: 24/12/26 - Vencimiento: 05/01/27\nTotal a pagar: $ 1.234,56"), "2026-12-24,2027-01-05,1234.56"); igual(e("Vence el 05/01\nSaldo actual $ 500,00"), ",2027-01-05,500", "sin año, enero es el que viene");
+  igual(e("Estado de cuenta al 24-Dic-26\nVencimiento actual\n5 de enero de 2027"), "2026-12-24,2027-01-05,"); igual(e("Vencimiento 05/12/26\nPróximo cierre 24/01/27"), ",2026-12-05,", "el próximo cierre no es este");
+  const u=t=>datosDeResumen(t,HOY_RES).total.USD; igual([u("Saldo actual: $ 12.500,00   U$S: 3,50   Pago minimo: $ 900,00"),u("Total a pagar\n$12.500,00\nUSD 3,50"),u("Saldo actual U$S\n3,50")].join(), "3.5,3.5,3.5", "el total en dólares");
+  igual(e("10/12/26 KIOSCO 900,00\nSaldo 100,00"), ",,"); igual(e("Vencimiento de la tarjeta 12/28"), ",,"); igual(datosDeResumen("",HOY_RES).total.ARS, undefined);
+  igual(datosDeResumen(textoDeHojas([[["Cierre","Vencimiento","Total a pagar"],[46380,46392,1234.5]]]),HOY_RES).vto, new Date((46392-25569)*864e5).toISOString().slice(0,10), "fechas de Excel");
+});
+test("renglones de impuestos: el porcentaje y la base no son el importe, con o sin fecha", ()=>{
+  igual(filasDeTexto("24.12.26  DB.RG 5617  30% ( 16500,00 )  4.950,00",HOY_RES)[0].monto, 4950); igual(filasDeTexto("24/12/26 TIENDA 100% NATURAL 900,00",HOY_RES)[0].desc, "Tienda 100% natural");
+  const f=filasDeTexto(RES_SIN_FECHA,HOY_RES); igual(f.filter(x=>x.sinFecha).map(x=>x.monto).join(), "1000,330,1000"); igual(f.length, 4);
+  ["Comisión por renovación anual: $ 45.000,00 más IVA","El IVA es de $ 100,00","Total impuestos $ 100,00","Interés compensatorio vigente para este período y los que siguen $ 100,00"].forEach(l=>igual(cargoSinFecha(l), null, l));
+  igual(filasDeTexto("24/12/26 INTERESES FINANCIACION TNA 80,00% 700,00",HOY_RES)[0].monto, 700); igual(filasDeTexto("Impuesto de sellos $ 100,00",HOY_RES).length, 0, "solo letra chica no es un resumen");
+});
+test("impuestos sin fecha repetidos en el cuadro de arriba: no se cuentan dos veces", ()=>{
+  const t="Saldo actual $ 1.100,00\nImpuesto de sellos $ 100,00\n10/12/26 KIOSCO 1.000,00\n24/12/26 IMPUESTO DE SELLOS 100,00"; igual(sinCargosDeMas(filasDeTexto(t,HOY_RES),datosDeResumen(t,HOY_RES)).length, 2);
+  const u="Saldo actual $ 1.000,00\nComision renovacion anual $ 45.000,00\n10/12/26 KIOSCO 1.000,00"; igual(sinCargosDeMas(filasDeTexto(u,HOY_RES),datosDeResumen(u,HOY_RES)).length, 1, "si el total cierra sin él, era letra chica");
+});
+test("comparar: los impuestos van aparte, y el total cierra al cargar lo que falta", ()=>{
+  const coto=ben(1,{desc:"Coto",total:40000,mesInicio:"2027-01",fecha:"2026-11-28"}), nf=ben(2,{desc:"Netflix",moneda:"USD",total:9.99,mesInicio:"2027-01",fecha:"2026-12-12"});
+  conResumen(RES_VISA,[coto,nf], ()=>{
+    const r=resultadoComparar(), b=r.banco[0]; igual([r.ym,r.faltan.map(x=>x.f.desc).join(),r.cargos.length,b.cargos,b.compras,b.completa].join("|"), "2027-01|Farmacia sol|2|5480.5|40000|true");
+    igual(cuadreConBanco(b.compras,b,"ARS").dif, 3000); igual(cuadreConBanco(r.banco[1].compras,r.banco[1],"USD").ok, true);
+    tcs=[...tcs,ben(3,{desc:"Farmacia",total:3000,mesInicio:"2027-01",fecha:"2026-12-10"})]; const q=resultadoComparar().banco[0]; igual(cuadreConBanco(q.compras,q,"ARS").ok, true);
+    comp.compras.add(r.cargos[0].i); igual(resultadoComparar().faltan.length, 1, "si no era un impuesto, vuelve a la lista");
+  });
+});
+test("comparar: un impuesto ya cargado como compra no se suma otra vez, ni se confunde con una compra igual", ()=>{
+  conResumen(RES_VISA,[ben(1,{desc:"Impuestos Visa",total:530.5,mesInicio:"2027-01",fecha:"2026-12-24"}),ben(2,{desc:"Libreria",total:4950,mesInicio:"2027-01",fecha:"2026-12-24"})], ()=>{
+    const r=resultadoComparar(); igual(r.cargos.map(x=>x.f.monto).join(), "4950"); igual(r.sobran.map(c=>c.titulo).join(), "Libreria"); });
+});
+test("comparar: compra anotada en otro mes, y la que está en ese mes pero no en el resumen", ()=>{
+  conResumen(RES_VISA,[ben(1,{desc:"Coto",total:40000,mesInicio:"2026-12",fecha:"2026-11-28"}),ben(2,{desc:"Heladera",total:60000,cuotasTotal:6,mesInicio:"2026-10",fecha:"2026-09-05"})], ()=>{
+    const r=resultadoComparar(); igual(r.otroMes.map(x=>x.t.desc+x.mes).join(), "Coto2027-01"); igual(r.sobran.map(c=>c.titulo+c.cuota.n).join(), "Heladera4"); });
+});
+test("cuadre con el banco: tolera redondeos y explica lo que venía del resumen anterior", ()=>{
+  igual(cuadreConBanco(1000,{total:1103,cargos:100},"ARS").ok, true); igual(cuadreConBanco(1000,{total:1200,cargos:100},"ARS").dif, 100); igual(cuadreConBanco(1000,{cargos:100},"ARS"), null);
+  const q=cuadreConBanco(1000,{total:1600,cargos:100,previo:500},"ARS"); igual([q.ok,q.conPrevio].join(), "true,true");
+});
+test("lo guardado del banco: se limpia, viaja en la copia y acompaña a la tarjeta", ()=>{
+  igual(JSON.stringify(normalizarResumenesBanco({"Visa|2027-01|ARS":{total:10,cargos:-3},"__proto__x":{total:1},"Visa|mal|ARS":{total:1},"A|2027-01|USD":{}})), '{"Visa|2027-01|ARS":{"cargos":0,"previo":0,"total":10}}'); igual(JSON.stringify(normalizarResumenesBanco([1])), "{}");
+  const a=resumenesBanco, f=window.guardarResumenesBanco; try{ window.guardarResumenesBanco=()=>{}; resumenesBanco={"Visa|2027-01|ARS":{total:10,cargos:0,previo:0}}; igual(armarBackup().datos.resumenesBanco["Visa|2027-01|ARS"].total, 10);
+    renombrarResumenesBanco("Visa","Visa Oro"); igual(Object.keys(resumenesBanco).join(), "Visa Oro|2027-01|ARS"); } finally{ resumenesBanco=a; window.guardarResumenesBanco=f; }
 });
 
 grupo("Aislamiento de los tests");

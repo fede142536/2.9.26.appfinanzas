@@ -734,6 +734,7 @@ function armarBackup(){
       preciosActuales,
       splitsInv,
       saldosCuentas,
+      resumenesBanco,
       reglasCat,
       catOrder,
       iconsCustom,
@@ -896,6 +897,8 @@ function aplicarBackup(backup){
   setSensitiveRaw("fsplits", JSON.stringify(splitsInv));
   saldosCuentas=normalizarSaldosCuentas(backup.datos.saldosCuentas);
   setSensitiveRaw("fsaldoscta", JSON.stringify(saldosCuentas));
+  resumenesBanco=normalizarResumenesBanco(backup.datos.resumenesBanco);
+  setSensitiveRaw("fresbanco", JSON.stringify(resumenesBanco));
   reglasCat=normalizarReglas(backup.datos.reglasCat);
   setSensitiveRaw("freglas", JSON.stringify(reglasCat));
   if(backup.datos.iconsCustom && typeof backup.datos.iconsCustom==="object"){

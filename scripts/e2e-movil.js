@@ -688,6 +688,46 @@ escenario("Beneficio a mano en Cargar › Tarjeta: se guarda, se edita y sobrevi
   igual(await p.evaluate(() => [!!tcs[0].beneficio, getMontoEnMes(tcs[0], tcs[0].mesInicio)]), [false, 2500], "destildarlo lo vuelve compra");
 });
 
+// ── Fechas, total e impuestos del resumen ──
+escenario("Resumen de tarjeta en PDF: lee fechas, total e impuestos, cierra con la app y los impuestos se suman una sola vez al pagar", async ({ p, sembrar }) => {
+  const d = await p.evaluate(() => { const y = currentYM(), a = addMonths(y, -1), f = (ym, dia) => `${dia}/${ym.slice(5)}/${ym.slice(2, 4)}`; return { tj: getTarjetas()[0], ym: y, a, cierre: a + "-24", vto: y + "-05", fc: f(a, "24"), fv: f(y, "05"), viejo: f(addMonths(y, -2), "28"), viejoISO: addMonths(y, -2) + "-28", nuevo: f(a, "10") }; });
+  await sembrar({ tcs: [compraTc({ tarjeta: d.tj, total: 40000, mesInicio: d.a, fecha: d.viejoISO })] });
+  const q = await p.context().newPage(), td = (c, a = "left") => `<td style="padding:4px 14px;text-align:${a}">${c}</td>`, tr = (a, b, c) => `<tr>${td(a)}${td(b)}${td(c, "right")}</tr>`;
+  await q.setContent(`<div style="font:12px Arial"><table><tr>${["CIERRE ACTUAL", "VENCIMIENTO ACTUAL", "SALDO ACTUAL $", "PAGO MÍNIMO $"].map(x => td(x)).join("")}</tr><tr>${[d.fc, d.fv, "$ 48.480,50", "$ 5.000,00"].map(x => td(x)).join("")}</tr></table>
+    <table>${tr("FECHA", "DETALLE", "PESOS")}${tr(d.viejo, "SUPERMERCADO COTO", "40.000,00")}${tr(d.nuevo, "FARMACIA SOL", "3.000,00")}${tr(d.fc, "DB.RG 5617 30% ( 16500,00 )", "4.950,00")}</table><table>${tr("", "IMPUESTO DE SELLOS", "$ 530,50")}</table><p>El presente resumen se considera aceptado. Comisión por renovación: $ 45.000,00 más IVA.</p></div>`);
+  const pdf = await q.pdf({ format: "A4" }); await q.close();
+  await abrirResumen(p, "t:" + d.tj);
+  await p.setInputFiles("#comp-file", { name: "visa.pdf", mimeType: "application/pdf", buffer: pdf }); await resumenListo(p);
+  igual(await p.evaluate(() => { const r = resultadoComparar(); return [comp.meta.cierre, comp.meta.vto, r.ym, r.banco[0].total, r.banco[0].cargos, r.banco[0].completa, r.faltan.map(x => x.f.desc).join(), r.otroMes.length]; }), [d.cierre, d.vto, d.ym, 48480.5, 5480.5, true, "Farmacia sol", 1], "leyó todo el papel");
+  await tocar(p, ".comp-guardar"); await p.waitForTimeout(500);
+  igual(await p.evaluate(([t, y]) => [datosResumenTc(leerVencTc(), t, y).cierre, datosResumenTc(leerVencTc(), t, y).vto, bancoDelResumen(t, y, "ARS").cargos, tcs.length, movs.length, /Guardado en Tarjetas/.test(document.getElementById("comp-body").textContent), localStorage.getItem("fvenctc").includes("48480")], [d.tj, d.ym]), [d.cierre, d.vto, 5480.5, 1, 0, true, false], "guarda fechas e impuestos sin cargar nada; la plata no va con las fechas");
+  await p.evaluate(() => document.querySelector("[onclick='compPasarDeMes()']").click()); await p.waitForTimeout(400);
+  igual(await p.evaluate(() => [tcs[0].mesInicio, resultadoComparar().otroMes.length]), [d.ym, 0], "la compra de después del cierre pasa a este resumen");
+  await tocar(p, "#comp-body .comp-si"); await p.waitForTimeout(700);
+  igual(await p.evaluate(() => document.getElementById("tc-mes-inicio").value), d.ym, "la que falta entra en el mes del resumen");
+  await tocar(p, "#btn-guardar"); await p.waitForTimeout(1300);
+  cierto(/Coincide con el banco/.test(await texto(p, "#comp-body")), "con lo que faltaba, cierra");
+  await p.evaluate(() => { cerrarComparar(); showPage("tc"); renderTarjetas(); }); await p.waitForTimeout(500);
+  const fila = await texto(p, ".tc-res-row"); cierto(/El banco dice \$48\.480,50, con \$5\.480,50 de impuestos/.test(fila) && /Vence 5/.test(fila), "Tarjetas lo muestra: " + fila);
+  await p.evaluate(([t, y]) => abrirPagoTc(t, y, "ARS"), [d.tj, d.ym]); await p.waitForTimeout(400);
+  igual(await p.evaluate(() => [document.getElementById("pago-tc-monto").value, document.getElementById("pago-tc-adm").value, document.getElementById("pago-tc-guardar").textContent]), ["43000", "5480.5", "Pagar $48.480,50"], "al pagar, los impuestos ya están puestos");
+  await tocar(p, "#pago-tc-guardar"); await p.waitForTimeout(600);
+  igual(await p.evaluate(([t, y]) => [movs.length, movs[0].importe, movs[0].pagoTarjeta.gastosAdmin, cargosDeTarjetaMes(y, movs, leerVencTc())[0].cargo, tcs.length], [d.tj, d.ym]), [1, 48480.5, 5480.5, 5480.5, 2], "un solo pago por el total del banco");
+  igual(await p.evaluate(([t, y]) => { abrirPagoTc(t, y, "ARS"); return document.getElementById("pago-tc-adm-chk").checked; }, [d.tj, d.ym]), false, "y no se vuelven a proponer");
+});
+
+escenario("Resumen con impuestos sin fecha: van aparte, «Es una compra» los devuelve, y avisa si elegiste una cuenta para una tarjeta", async ({ p, sembrar }) => {
+  const [tj, cta, a, y] = await p.evaluate(() => [getTarjetas()[0], getCuentas()[0], addMonths(currentYM(), -1), currentYM()]), f = (ym, dia) => `${dia}/${ym.slice(5)}/${ym.slice(2, 4)}`;
+  await sembrar({});
+  await abrirResumen(p, "c:" + cta);
+  await p.fill("#comp-texto", `Total en pesos  Cierre  Vencimiento  Pago mínimo\n$ 11.330,00  ${f(a, "24")}  ${f(y, "05")}  $ 1.000,00\n${f(a, "10")} KIOSCO $ 10.000,00\nImpuesto de sellos $ 1.000,00\nIIBB percepción CABA 2,00%( 16500,00) $ 330,00`); await tocar(p, ".comp-btn"); await p.waitForTimeout(400);
+  cierto(/Parece el resumen de una tarjeta/.test(await texto(p, "#comp-body")) && await p.evaluate(() => resultadoComparar().total) === 1, "avisa, y en una cuenta no inventa renglones");
+  await p.selectOption("#comp-origen", "t:" + tj); await p.waitForTimeout(400);
+  igual(await p.evaluate(() => { const r = resultadoComparar(); return [r.faltan.length, r.cargos.length, r.banco[0].cargos, document.querySelectorAll("#comp-body .comp-si").length]; }), [1, 2, 1330, 1], "los impuestos no se ofrecen para cargar");
+  await p.evaluate(() => { document.querySelector(".comp-cargos").open = true; }); await tocar(p, ".comp-cargos .btn-sm"); await p.waitForTimeout(300);
+  igual(await p.evaluate(() => { const r = resultadoComparar(); return [r.faltan.length, r.cargos.length]; }), [2, 1], "si no era un impuesto, vuelve a la lista");
+});
+
 // ── Ejecución ──
 (async () => {
   const { chromium, devices } = cargarPlaywright();

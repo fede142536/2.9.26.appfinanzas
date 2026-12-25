@@ -2,7 +2,7 @@
 
 Historial de cambios de la app, del más reciente al más viejo. Se genera solo desde el historial de git con `node scripts/generar-changelog.js`.
 
-**Versión actual: v309**
+**Versión actual: v310**
 
 ## Lo más importante, por etapas
 
@@ -25,6 +25,14 @@ Historial de cambios de la app, del más reciente al más viejo. Se genera solo 
 
 ## 25 de diciembre de 2026
 
+- **v310** · Los beneficios de la tarjeta restan del resumen, no suman como ingreso
+  - Bonificaciones, reintegros y devoluciones se cargan como movimiento de tarjeta con la marca
+    `beneficio`: bajan el resumen, la tarjeta y la categoría, y no tocan los ingresos ni el balance.
+  - Al comparar con el resumen se reconocen solos; el pago del resumen anterior no se ofrece.
+    Si ya estaba cargado como ingreso, se puede pasar a la tarjeta (el ingreso va a la papelera).
+  - Cargar › Tarjeta y el editor tienen la opción «Es un beneficio o devolución».
+  - «A pagar» suma tarjeta por tarjeta: el saldo a favor de una no descuenta de otra.
+  - Resúmenes que traen las compras en negativo se leen con el signo correcto.
 - **v309** · Comparar con el resumen del banco, aviso de repetido y total por etiqueta
   - Comparar con el resumen (Excel, CSV, PDF o texto pegado): muestra qué falta cargar, qué tiene
     otro monto y qué está en la app pero no en el resumen. Se lee en el dispositivo, sin enviar ni
