@@ -279,6 +279,7 @@ let preciosActuales = {};
 let splitsInv = {};
 // El saldo REAL de cada cuenta que cargaste a mano (lo que dice el banco), como punto de partida: { "Galicia": {saldo:250000, fecha:"2026-11-17", ts:1794...} }.
 let saldosCuentas = {};
+let resumenesBanco = {};   // lo que dijo el banco de cada resumen de tarjeta (ver datos-resumen.js)
 
 // Devuelve los nombres de categoría de `catsObj` en el orden guardado por el usuario.
 // Si no hay orden guardado para ese tipo, devuelve el orden natural del objeto.
@@ -863,7 +864,7 @@ function sanearBackupDatos(datos){
     for(const t of Object.keys(datos.custom)){ const porTipo=clavesSeguras(datos.custom[t]); if(!esObjetoPlano(porTipo)){ datos.custom[t]={}; r.descartados++; continue; }
       for(const c of Object.keys(porTipo)){ if(Array.isArray(porTipo[c])){ const subs=porTipo[c].filter(x=>typeof x==="string"); r.descartados+=porTipo[c].length-subs.length; porTipo[c]=subs.map(x=>{ const n=nombreSeguro(x); if(n!==x) r.renombrados++; return n; }); } else { porTipo[c]=[]; r.corregidos++; } }
       datos.custom[t]=porTipo; } }
-  ["presupuestos","iconsCustom","catOrder","bancosTarjeta","mesesCerrados","vencimientosTc","cuentasRenombradas","valoresFondos","preciosActuales","splitsInv","saldosCuentas"].forEach(k=>{ if(datos[k]!==undefined) datos[k]=clavesSeguras(esObjetoPlano(datos[k]) ? datos[k] : {}); });
+  ["presupuestos","iconsCustom","catOrder","bancosTarjeta","mesesCerrados","vencimientosTc","cuentasRenombradas","valoresFondos","preciosActuales","splitsInv","saldosCuentas","resumenesBanco"].forEach(k=>{ if(datos[k]!==undefined) datos[k]=clavesSeguras(esObjetoPlano(datos[k]) ? datos[k] : {}); });
   if(datos.reglasCat!==undefined) datos.reglasCat=typeof normalizarReglas==="function" ? normalizarReglas(datos.reglasCat) : [];
   return {...r, total:r.descartados+r.renombrados+r.corregidos};
 }

@@ -705,7 +705,9 @@ function abrirPagoTc(tarjeta, ym, moneda){
   const r=resumenTarjetaMes(ym, tarjeta, moneda, movs), usd=r.moneda==="USD", $=id=>document.getElementById(id);
   pagoTcCtx={ym, tarjeta:r.tarjeta, moneda:r.moneda, admin:false};
   $("pago-tc-titulo").textContent=`${r.tarjeta||"Tarjeta"}${usd?" · dólares":""} · ${mesLbl(ym)}`;
-  $("pago-tc-sub").textContent=r.pagado>0 ? `Resumen ${fmtPagoTc(r.total,usd)} · ya pagaste ${fmtPagoTc(r.pagado,usd)}` : "";
+  // Los impuestos que se leyeron del resumen ya vienen puestos, si no los pagaste antes.
+  const b=bancoDelResumen(r.tarjeta, ym, r.moneda), cargosB=b && b.cargos>0 && !r.pagos.some(p=>p.pagoTarjeta.gastosAdmin>0) ? b.cargos : 0;
+  $("pago-tc-sub").textContent=[r.pagado>0 ? `Resumen ${fmtPagoTc(r.total,usd)} · ya pagaste ${fmtPagoTc(r.pagado,usd)}` : "", b && b.total!==undefined && !(r.pagado>0) ? `El banco dice ${fmtPagoTc(b.total,usd)}` : ""].filter(Boolean).join(" · ");
   ["pago-tc-prefix","pago-tc-prefix-adm"].forEach(id=>{
     const pre=$(id); pre.textContent=usd?"USD":"$"; pre.parentElement.classList.toggle("amount-wrap-usd", usd);   // más lugar para "USD"
   });
@@ -720,7 +722,8 @@ function abrirPagoTc(tarjeta, ym, moneda){
   const sugerida=cuentaParaPagoTc(r.tarjeta, movs, tcs, leerBancosTc(), cuentas);
   if(sugerida) $("pago-tc-cuenta").value=sugerida;
   $("pago-tc-det").style.display="none"; $("pago-tc-det-btn").setAttribute("aria-expanded","false");
-  pagoTcAdmin(false);
+  pagoTcAdmin(cargosB>0);
+  if(cargosB>0){ $("pago-tc-adm").value=cargosB; pagoTcActualizarTotal(); }
   $("modal-pago-tc").classList.add("open");
 }
 function cerrarPagoTc(){
@@ -1142,7 +1145,7 @@ function resumenesTcHTML(ym){
     const movPago=d.pagadoCon[r.moneda] ? movs.find(m=>m.id===d.pagadoCon[r.moneda]) : null;
     const pagadoLigado=r.total>0 && r.resta===0;          // pagos cargados con la versión anterior
     const pagado=pagadoManual||pagadoLigado;
-    const aFavor=r.total<=0 && getTcMovsEnMes(ym).some(m=>m.beneficio && (m.tarjeta||"")===r.tarjeta && monedaTc(m.moneda)===r.moneda);   // los beneficios cubren todo el resumen
+    const cargosB=(bancoDelResumen(r.tarjeta, ym, r.moneda)||{}).cargos||0, aFavor=r.total+cargosB<=0 && getTcMovsEnMes(ym).some(m=>m.beneficio && (m.tarjeta||"")===r.tarjeta && monedaTc(m.moneda)===r.moneda);   // los beneficios cubren todo el resumen
 
     // Las fechas, tocables para cambiarlas. Sin ninguna se ofrece cargarlas: es lo que enciende
     // los avisos de Movimientos y el Dashboard. El color urge solo si todavía falta pagar.
@@ -1173,7 +1176,7 @@ function resumenesTcHTML(ym){
       right=`<button type="button" class="tc-res-btn" onclick="abrirPagoTc(${args})">Pagar</button>`;
     }
     return `<div class="tc-res-row">
-      <div class="tc-res-mid"><div class="tc-res-name">💳 ${tarjetaConBancoHTML(r.tarjeta, bancosTc)}${badge}</div>${sub}${fechas}</div>
+      <div class="tc-res-mid"><div class="tc-res-name">💳 ${tarjetaConBancoHTML(r.tarjeta, bancosTc)}${badge}</div>${sub}${pagado ? "" : bancoEnTarjetasHTML(r)}${fechas}</div>
       <div class="tc-res-right"><div class="tc-res-monto">${fmt(r.total,r.moneda)}</div>${right}</div>
     </div>`;
   }).join("")+`</div>`;

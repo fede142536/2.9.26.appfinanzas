@@ -55,7 +55,9 @@ function descDeResumen(s){
   return t.slice(0,80);
 }
 const sinAcentosMin=s=>String(s==null ? "" : s).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/\s+/g," ").trim();
-const sirveFila=f=>f && f.fecha && f.monto && !COMP_IGNORAR.test(sinAcentosMin(f.desc));
+// «Intereses financiación TNA 80%» es un cargo, aunque nombre la tasa.
+const seIgnora=desc=>{ const t=sinAcentosMin(desc); return COMP_IGNORAR.test(t) && !(esCargoDeTarjeta(t) && !/\b(total(es)?|subtotal|saldo|limite|pago|vencimiento|cierre)\b/.test(t)); };
+const sirveFila=f=>f && f.fecha && f.monto && !seIgnora(f.desc);
 
 // ── Una planilla (Excel, CSV o una tabla pegada) ──
 // Pura. `m`: filas de celdas. Devuelve [{fecha, desc, monto (con signo), columna:"debito"|"credito"|"importe", moneda, cuota}].
@@ -124,12 +126,14 @@ function montosDeLinea(s){
 function filasDeTexto(texto, hoyISO){
   const tab=String(texto||"").split(/\r?\n/).filter(l=>l.trim()).map(l=>l.split("\t"));
   if(tab.filter(f=>f.length>=3).length>=Math.max(1,tab.length*.5)){ const t=filasDeTabla(tab, hoyISO); if(t.length) return t; }
-  const out=[]; let ab=null, previa="";
+  const out=[]; let ab=null, previa="", ultima="";
   String(texto||"").split(/\r?\n/).forEach(cruda=>{
     const l=cruda.replace(/\t/g,"  ").trim(); if(!l) return;
     const f=fechaAlPrincipio(l, hoyISO); let resto=l;
-    if(f){ const otra=fechaAlPrincipio(f.resto, hoyISO); resto=otra ? otra.resto : f.resto; ab={fecha:f.iso, desc:"", n:0}; }   // "fecha de la compra, fecha del cargo": vale la primera
+    if(!f && !ab){ const c=cargoSinFecha(l); if(c){ out.push({fecha:ultima||hoyISO, desc:descDeResumen(c.desc), crudo:c.desc, monto:c.monto, saldo:null, columna:"importe", moneda:c.usd ? "USD" : "ARS", cuota:null, sinFecha:true}); return; } }
+    if(f){ const otra=fechaAlPrincipio(f.resto, hoyISO); resto=otra ? otra.resto : f.resto; ab={fecha:f.iso, desc:"", n:0}; ultima=f.iso; }   // "fecha de la compra, fecha del cargo": vale la primera
     else if(!ab){ previa=l; return; }
+    resto=resto.replace(RES_PORCENTAJE," ");
     const ms=montosDeLinea(resto);
     if(!ms.length){ ab.desc=(ab.desc+" "+resto).trim(); if(++ab.n>4){ ab=null; } return; }
     let d=(ab.desc+" "+resto.slice(0,ms[0].i)).trim(); if(!/[a-z]{2}/i.test(d)) d=previa;
@@ -143,7 +147,7 @@ function filasDeTexto(texto, hoyISO){
     const va=o=>o && o.saldo!==null && r.saldo!==null && Math.abs(Math.abs(r.saldo-o.saldo)-Math.abs(r.monto))<.02 ? Math.sign(r.saldo-o.saldo) : 0;
     const s=va(out[i-1])||va(out[i+1]); if(s){ r.columna=s>0 ? "credito" : "debito"; r.monto=Math.abs(r.monto); }
   });
-  return out.filter(r=>r.monto && !COMP_IGNORAR.test(sinAcentosMin(r.crudo))).map(({crudo,saldo,...r})=>r);
+  return out.some(r=>!r.sinFecha) ? out.filter(r=>r.monto && !seIgnora(r.crudo)).map(({crudo,saldo,...r})=>r) : [];   // solo letra chica: no es un resumen
 }
 
 // Pura. Le pone a cada renglón si la plata salió (-1), entró (1) o no se sabe (0). En una tarjeta un importe positivo es un consumo; en una cuenta, un ingreso.
@@ -191,6 +195,7 @@ function compararFilas(filas, cands, {desde, hasta}={}){
     const pal=new Set(palabrasClave(f.desc));
     cands.forEach((c,j)=>{
       if(c.moneda!==f.moneda || (f.signo && c.signo && f.signo!==c.signo)) return;
+      if(f.cargo && !esCargoYaCargado(c.texto)) return;   // un impuesto no es «la compra que justo costó lo mismo»
       const dm=Math.min(...c.montos.map(x=>Math.abs(x-f.monto)));
       if(dm>1 && dm>f.monto*.1) return;
       const mismaCuota=f.cuota && c.cuotas===f.cuota.de;
@@ -291,7 +296,8 @@ async function textoDePdf(buffer){
 }
 
 // ── Pantalla ──
-let comp=null;            // {origen:"c:Banco"|"t:Visa", filas, nombre, ignoradas:Set}: vive en memoria, no se guarda
+let comp=null;            // {origen:"c:Banco"|"t:Visa", filas, nombre, ignoradas:Set, compras:Set (parecían impuestos y no lo son), meta (fechas y total), ym, mesSeguro}: vive en memoria, no se guarda
+const compNuevo=origen=>({origen, filas:null, nombre:"", ignoradas:new Set(), compras:new Set(), meta:null, ym:"", mesSeguro:false});
 let compReemplaza=0;       // el ingreso que se borra al guardar ese beneficio en la tarjeta
 let compVolver=false;     // se fue a Cargar desde acá: al guardar, vuelve
 // El banco que más usaste en los últimos meses: «Cuentas» y «Efectivo» no tienen resumen.
@@ -302,17 +308,19 @@ function bancoHabitual(){
 }
 function abrirComparar(origen){
   document.querySelectorAll(".modal-overlay.open").forEach(o=>o.classList.remove("open"));
-  if(!comp || (origen && !comp.filas)) comp={origen:origen||("c:"+bancoHabitual()), filas:null, nombre:"", ignoradas:new Set()};
+  if(!comp || (origen && !comp.filas)) comp=compNuevo(origen||("c:"+bancoHabitual()));
   renderComparar();
   document.getElementById("modal-comparar").classList.add("open");
 }
 function cerrarComparar(){ document.getElementById("modal-comparar").classList.remove("open"); }
-function otroResumen(){ comp={origen:comp ? comp.origen : "c:"+bancoHabitual(), filas:null, nombre:"", ignoradas:new Set()}; renderComparar(); }
+function otroResumen(){ comp=compNuevo(comp ? comp.origen : "c:"+bancoHabitual()); renderComparar(); }
 function compElegirOrigen(v){ comp.origen=v; if(comp.filas) renderComparar(); }
 function compAviso(txt, mal){ const e=document.getElementById("comp-estado"); if(e){ e.textContent=txt; e.style.color=mal ? "var(--danger)" : "var(--muted)"; } }
-function compTomar(filas, nombre){
+function compTomar(filas, nombre, texto){
   if(!filas.length){ compAviso("No encontré movimientos ahí. Tiene que haber una fecha y un importe por renglón. Probá con el Excel o el CSV del banco, o pegá el texto.", true); return false; }
-  comp.filas=filas; comp.nombre=nombre; comp.ignoradas=new Set(); renderComparar(); return true;
+  const origen=comp.origen, meta=datosDeResumen(texto, currentYMD());
+  comp=compNuevo(origen); comp.nombre=nombre; comp.meta=meta; comp.filas=sinCargosDeMas(filas, meta).map(f=>f.sinFecha && meta.cierre ? {...f, fecha:meta.cierre} : f);
+  comp.ym=mesDelResumen(meta, comp.filas); comp.mesSeguro=!!(meta.vto || meta.cierre); renderComparar(); return true;
 }
 async function compArchivo(input){
   const file=input.files[0]; if(!file) return;
@@ -322,22 +330,43 @@ async function compArchivo(input){
   if(file.size>25e6){ compAviso("El archivo es demasiado grande (más de 25 MB).", true); return; }
   compAviso("⏳ Leyendo el archivo…");
   try{
-    const buf=await file.arrayBuffer(), hoy=currentYMD(); let filas=[];
+    const buf=await file.arrayBuffer(), hoy=currentYMD(); let filas=[], texto="";
     if(pdf){ const t=await textoDePdf(buf); if(t===null){ compAviso("No se abrió el PDF."); return; }
       if(!t.trim()){ compAviso("Ese PDF es una imagen (escaneado): no tiene texto para leer. Probá con el que se baja del banco.", true); return; }
-      filas=filasDeTexto(t, hoy); }
-    else{ const r=matrizDeArchivo(buf, file.name); filas=r.texto!==undefined ? filasDeTexto(r.texto, hoy) : r.hojas.map(h=>filasDeTabla(h, hoy)).sort((a,b)=>b.length-a.length)[0]||[]; }
-    compTomar(filas, file.name);
+      texto=t; filas=filasDeTexto(t, hoy); }
+    else{ const r=matrizDeArchivo(buf, file.name); texto=r.texto!==undefined ? r.texto : textoDeHojas(r.hojas); filas=r.texto!==undefined ? filasDeTexto(r.texto, hoy) : r.hojas.map(h=>filasDeTabla(h, hoy)).sort((a,b)=>b.length-a.length)[0]||[]; }
+    compTomar(filas, file.name, texto);
   }catch(e){ console.warn("Comparar resumen:", e); compAviso("No pude leer el archivo"+(pdf && !navigator.onLine ? ": la primera vez que abrís un PDF hace falta internet." : ". Probá con otro formato o pegá el texto."), true); }
 }
-function compPegado(){ const t=document.getElementById("comp-texto").value; if(!t.trim()){ compAviso("Pegá primero los movimientos.", true); return; } compTomar(filasDeTexto(t, currentYMD()), "Texto pegado"); }
+function compPegado(){ const t=document.getElementById("comp-texto").value; if(!t.trim()){ compAviso("Pegá primero los movimientos.", true); return; } compTomar(filasDeTexto(t, currentYMD()), "Texto pegado", t); }
 
 function resultadoComparar(){
-  const esTc=comp.origen.startsWith("t:"), nombre=comp.origen.slice(2), filas=conSentido(comp.filas, esTc);
+  const esTc=comp.origen.startsWith("t:"), nombre=comp.origen.slice(2), todas0=filasDelOrigen(), deUso=todas0.filter(f=>!f.nula), compras=deUso.filter(f=>!f.cargo), filas=compras.length ? compras : deUso;
   const fechas=filas.filter(f=>!(f.cuota && f.cuota.n>1)).map(f=>f.fecha).sort(), todas=filas.map(f=>f.fecha).sort();   // la cuota 5 de 6 trae la fecha de la compra, de hace meses
   const desde=(fechas.length ? fechas : todas)[0], hasta=(fechas.length ? fechas : todas).slice(-1)[0];
-  const r=compararFilas(filas, esTc ? candidatosDeTarjeta(nombre,desde,hasta) : candidatosDeCuenta(nombre,desde,hasta), {desde,hasta});
-  return {...r, faltan:r.faltan.filter(x=>!comp.ignoradas.has(x.i)), ignoradas:comp.ignoradas.size, desde, hasta, esTc, nombre, total:filas.length};
+  const r=compararFilas(deUso, esTc ? candidatosDeTarjeta(nombre,desde,hasta) : candidatosDeCuenta(nombre,desde,hasta), {desde,hasta});
+  ["coinciden","distintos","faltan"].forEach(k=>r[k].forEach(x=>{ x.i=x.f.idx; }));
+  const pend=r.faltan.filter(x=>!comp.ignoradas.has(x.i)), cargos=pend.filter(x=>x.f.cargo), faltan=pend.filter(x=>!x.f.cargo);
+  const base={...r, faltan, cargos, otroMes:[], banco:[], ignoradas:comp.ignoradas.size, desde, hasta, esTc, nombre, ym:comp.ym, total:deUso.length-r.faltan.filter(x=>x.f.cargo).length};
+  return esTc ? conMesDelResumen(base, todas0) : base;
+}
+// Cada renglón con su lugar en la lista (`idx`), y si es un impuesto de la tarjeta. Los que no traen fecha solo valen en una tarjeta.
+function filasDelOrigen(){
+  const esTc=comp.origen.startsWith("t:");
+  return conSentido(comp.filas, esTc).map((f,idx)=>({...f, idx, nula:!esTc && !!f.sinFecha, cargo:esTc && f.signo<0 && !comp.compras.has(idx) && esCargoDeTarjeta(f.desc)}));
+}
+// De una tarjeta se sabe además de qué mes es el resumen: qué compras están anotadas en otro, cuáles sobran en ese, y si el total cierra con el del banco.
+function conMesDelResumen(r, filas){
+  const ym=r.ym, usados=new Set([...r.coinciden,...r.distintos].map(x=>x.c.id));
+  if(comp.mesSeguro){
+    r.otroMes=[...r.coinciden,...r.distintos].map(x=>({...x, t:tcs.find(t=>t.id===x.c.id), n:x.f.cuota ? x.f.cuota.n : 1}))
+      .filter(x=>x.t && !x.t.frecuente && x.c.propia && x.t.cuotasTotal===(x.f.cuota ? x.f.cuota.de : 1) && getCuotaEnMes(x.t,ym)!==x.n).map(x=>({...x, mes:addMonths(ym,-(x.n-1))}));
+    const ya=new Set(r.sobran.map(c=>c.id));
+    getTcMovsEnMes(ym).filter(m=>(m.tarjeta||"")===r.nombre && !usados.has(m.id) && !ya.has(m.id)).forEach(m=>{ const t=tcs.find(x=>x.id===m.id);
+      r.sobran.push({id:m.id, tc:true, fecha:t.frecuente ? m.fecha : t.fecha||m.fecha, montos:[Math.abs(m.importe)], moneda:monedaTc(m.moneda), signo:m.beneficio ? 1 : -1, titulo:m.desc||m.cat||"Compra", cuota:m.cuotasTotal>1 && !m.frecuente ? {n:m.nCuota,de:m.cuotasTotal} : null}); });
+  }
+  r.banco=RES_MONEDAS.map(mon=>({mon, ...cuentaDelBanco(filas, comp.meta||{}, mon), compras:resumenTarjetaMes(ym, r.nombre, mon, movs).total, cargos:resR2(r.cargos.filter(x=>x.f.moneda===mon).reduce((s,x)=>s+x.f.monto,0))}));
+  return r;
 }
 const fechaCortaAr=f=>String(f||"").slice(5,10).split("-").reverse().join("/");
 function renderComparar(){
@@ -352,23 +381,26 @@ function renderComparar(){
       <div class="form-group" style="margin-top:14px"><label class="form-label" for="comp-texto">…o pegá los movimientos</label><textarea id="comp-texto" class="form-input" rows="4" placeholder="23/12 Supermercado 15.300,00"></textarea></div>
       <p id="comp-estado" class="txt-sm" role="status" aria-live="polite" style="margin:8px 2px"></p>
       <button type="button" class="btn-primary comp-btn" onclick="compPegado()">Comparar lo pegado</button>
-      <p class="txt-xs txt-muted" style="margin:10px 2px 0">🔒 Se lee en tu celular: no se manda a ningún lado ni se guarda.</p>
+      <p class="txt-xs txt-muted" style="margin:10px 2px 0">🔒 Se lee en tu celular: el archivo no se manda a ningún lado ni se guarda.</p>
       <div class="concil-pie"><button type="button" class="btn-sm" onclick="cerrarComparar()">Cerrar</button></div>`;
     return;
   }
   const r=resultadoComparar(), m=(n,mon)=>mon==="USD" ? `USD ${fmtNum2(n)}` : fmtS(n);
-  const fila=(f,acc,sub)=>`<div class="comp-fila"><div class="comp-info"><div class="comp-t">${escapeHtml(f.titulo||f.desc||"Sin descripción")}</div><div class="comp-s">${fechaCortaAr(f.fecha)}${f.cuota?` · cuota ${f.cuota.n}/${f.cuota.de}`:""}${sub?` · ${sub}`:""}</div></div>
+  const fila=(f,acc,sub)=>`<div class="comp-fila"><div class="comp-info"><div class="comp-t">${escapeHtml(f.titulo||f.desc||"Sin descripción")}</div><div class="comp-s">${f.sinFecha?"":fechaCortaAr(f.fecha)}${f.cuota?` · cuota ${f.cuota.n}/${f.cuota.de}`:""}${sub?` · ${sub}`:""}</div></div>
     <div class="comp-m num${f.signo>0?" pos":""}">${f.signo>0?(r.esTc?"−":"+"):""}${m(f.montos ? f.montos[0] : f.monto, f.moneda)}</div>${acc?`<div class="comp-a">${acc}</div>`:""}</div>`;
   const ver=c=>`<button type="button" class="btn-sm" onclick="compVer(${Number(c.id)},${c.tc?"true":"false"})">Ver</button>`;
   const sec=(t,x)=>x ? `<div class="concil-sec">${t}</div>${x}` : "";
   const enBloque=!r.esTc && r.faltan.filter(x=>x.f.moneda==="ARS" && !pistaDeRenglon(x.f)).length>1;
   const falta=x=>{ const p=r.esTc ? pistaDeTarjeta(x.f) : pistaDeRenglon(x.f), ya=p==="beneficio" && ingresoDelBeneficio(x.f), boton=p==="pagotc" ? "" : ya ? "Pasar a la tarjeta" : p==="tarjeta" ? "Ir a Tarjetas" : p==="efectivo" ? "Cargar retiro" : p==="propia" && x.f.signo>0 ? "" : "Cargar";
     return fila(x.f, `${boton?`<button type="button" class="btn-sm comp-si" onclick="compCargar(${x.i})">${boton}</button>`:""}<button type="button" class="cierre-x" aria-label="No cargar este renglón" onclick="compIgnorar(${x.i})">×</button>`, p ? `<span class="comp-pista">${COMP_PISTAS[p]}${ya ? ". Lo tenés cargado como ingreso" : ""}</span>` : ""); };
-  body.innerHTML=`${origen}
+  const plataCargos=RES_MONEDAS.map(mon=>[mon,r.cargos.filter(x=>x.f.moneda===mon).reduce((s,x)=>s+x.f.monto,0)]).filter(x=>x[1]).map(([mon,n])=>m(n,mon)).join(" + ");
+  body.innerHTML=`${origen}${!r.esTc && comp.meta && comp.meta.esTarjeta ? `<p class="comp-aviso">💳 Parece el resumen de una tarjeta. Elegila arriba para que las compras vayan a Tarjetas.</p>` : ""}${r.esTc ? datosResumenHTML(r) : ""}
     <div class="comp-res"><strong class="${r.faltan.length?"":"ok"}">${r.faltan.length ? `Te ${r.faltan.length===1?"falta":"faltan"} cargar ${r.faltan.length}` : "✓ No te falta cargar nada"}</strong>
       <span>${r.coinciden.length} de ${r.total} ya ${r.coinciden.length===1?"está":"están"} en la app · del ${fechaCortaAr(r.desde)} al ${fechaCortaAr(r.hasta)}</span></div>
     ${sec("Falta cargar", r.faltan.map(falta).join("")
       +(enBloque?`<button type="button" class="btn-sm comp-todas" onclick="compCargarTodas()">Revisar y cargar todas juntas</button>`:""))}
+    ${r.cargos.length ? `<details class="concil-plegable comp-cargos"><summary>Impuestos y comisiones (${r.cargos.length}) · ${plataCargos}</summary>${r.cargos.map(x=>fila({...x.f, titulo:nombreDeCargo(x.f.desc)}, `<button type="button" class="btn-sm" onclick="compEsCompra(${x.i})">Es una compra</button>`)).join("")}</details><p class="txt-xs txt-muted comp-nota">No hace falta cargarlos: se suman solos cuando pagás el resumen.</p>` : ""}
+    ${sec(`Anotadas en otro mes`, r.otroMes.map(x=>fila(x.f, "", `en la app: 1ª cuota en <strong>${mesLbl(x.t.mesInicio)}</strong>`)).join("")+(r.otroMes.length ? `<button type="button" class="btn-sm comp-todas" onclick="compPasarDeMes()">${r.otroMes.length===1 ? "Pasarla" : `Pasar las ${r.otroMes.length}`} al resumen de ${mesLbl(r.ym)}</button>` : ""))}
     ${sec("Con otro monto", r.distintos.map(x=>fila(x.f, ver(x.c), `en la app: <strong>${m(x.c.montos[0],x.c.moneda)}</strong> · ${escapeHtml(x.c.titulo)}`)).join(""))}
     ${sec("En la app, pero no en el resumen", r.sobran.map(c=>fila(c, ver(c))).join("")+(r.sobran.length?`<p class="txt-xs txt-muted" style="margin:6px 2px 0">Puede ser algo pagado con otro medio, cargado dos veces, o que el banco todavía no registró.</p>`:""))}
     ${r.coinciden.length?`<details class="concil-plegable"><summary>Coinciden (${r.coinciden.length})</summary>${r.coinciden.map(x=>fila(x.f, "", `${escapeHtml(x.c.titulo)}${x.lejos?` · cargado el ${fechaCortaAr(x.c.fecha)}`:""}${x.c.propia?"":` · figura en ${escapeHtml(x.c.cuenta||"otra cuenta")}`}`)).join("")}</details>`:""}
@@ -380,8 +412,8 @@ function compVer(id, tc){ cerrarComparar(); if(tc) openEditTcModal(id); else ope
 const compSugerida=(desc,tp)=>{ const s=sugerirParaCargaRapida(desc,tp), cats=getCats(tp); return s && cats[s.cat] ? s : null; };
 // Lleva el renglón al formulario de Cargar, ya completo. No guarda: lo revisás y tocás Guardar, y volvés a la lista.
 async function compCargar(i){
-  const f=conSentido(comp.filas, comp.origen.startsWith("t:"))[i], esTc=comp.origen.startsWith("t:"), nombre=comp.origen.slice(2), pista=esTc ? pistaDeTarjeta(f) : pistaDeRenglon(f), ya=pista==="beneficio" ? ingresoDelBeneficio(f) : null;
-  if(pista==="pagotc") return;
+  const f=filasDelOrigen()[i], esTc=comp.origen.startsWith("t:"), nombre=comp.origen.slice(2), pista=esTc ? pistaDeTarjeta(f) : pistaDeRenglon(f), ya=pista==="beneficio" ? ingresoDelBeneficio(f) : null;
+  if(pista==="pagotc" || f.cargo) return;
   if(pista==="tarjeta"){ cerrarComparar(); irAPagina("tc"); return; }
   if(pista==="efectivo"){
     abrirSacarEfectivo(); if(!document.getElementById("modal-efectivo").classList.contains("open")) return;
@@ -400,6 +432,10 @@ async function compCargar(i){
     : pista==="inversion" ? {tipo:tp, nota:f.desc, importe:f.monto, moneda:f.moneda, cat:/plazo fijo/i.test(f.desc) ? "" : "FCI", subcat:f.signo>0 ? "Rescate capital" : "Suscripción", ticker:"", cuenta:nombre, fecha:f.fecha}
     : {tipo:tp, nota:f.desc, importe:f.monto, moneda:f.moneda, cat:s.cat||"", subcat:s.subcat||"", cuenta:comp.origen.startsWith("c:") ? nombre : "", fecha:f.fecha});
   if(pista==="propia"){ const t=document.getElementById("inp-traspaso"); t.checked=true; t.dispatchEvent(new Event("change",{bubbles:true})); }
+  if(esTc && comp.mesSeguro){   // se sabe en qué resumen cae: la 1ª cuota va en ese mes, no en el que supone la fecha
+    const v=addMonths(comp.ym, -((f.cuota ? f.cuota.n : 1)-1)); ["tc-mes-inicio","tc-mes-inicio-frec"].forEach(id=>{ const e=document.getElementById(id); if(e){ e.value=v; e.dataset.manual="1"; } });
+    if(typeof refreshSimIfOpen==="function") refreshSimIfOpen();
+  }
   if(typeof ajustarTodosLosMontos==="function") ajustarTodosLosMontos();
   window.scrollTo(0,0); compVolver=true; guardarBorradorYa();
   showToast(pista==="beneficio" ? "Resta del resumen: revisá y tocá Guardar" : f.signo ? "Revisá la categoría y tocá Guardar" : "Revisá si es gasto o ingreso, y tocá Guardar");

@@ -329,6 +329,7 @@ async function renombrarTarjeta(nombreActual){
   // El día de vencimiento acompaña a la tarjeta: si no se mueve, el aviso se pierde en silencio.
   const venc=leerVencTc();
   if(venc[nombreActual]!==undefined){ venc[limpio]=venc[nombreActual]; delete venc[nombreActual]; guardarVencTc(venc); }
+  renombrarResumenesBanco(nombreActual, limpio);
   const bancos=leerBancosTc();   // y el banco también
   if(bancos[nombreActual]){ guardarBancosTc(conBancoDeTarjeta(conBancoDeTarjeta(bancos, limpio, bancos[nombreActual]), nombreActual, "")); }
   if(cambios>0) save();
